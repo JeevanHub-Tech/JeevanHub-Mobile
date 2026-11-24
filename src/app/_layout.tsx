@@ -26,7 +26,7 @@ export default function RootLayout() {
       if (role === 'doctor') {
         router.replace('/(doctor)');
       } else {
-        router.replace('/(patient)');
+        router.replace('/(patient)/(tabs)');
       }
     }
   }, [token, role, isBootstrapping, segments]);

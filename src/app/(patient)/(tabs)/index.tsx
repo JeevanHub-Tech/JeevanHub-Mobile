@@ -1,8 +1,8 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
-// src/app/(patient)/index.tsx
-import React, { useEffect, useState } from 'react';
+// src/app/(patient)/(tabs)/index.tsx
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -10,26 +10,38 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ArrowRight,
   Bell,
+  BookOpen,
   Calendar,
   HeartPulse,
+  Leaf,
   LogOut,
   MessageSquare,
   Package,
+  Pill,
   Salad,
-  ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Stethoscope,
   User,
   Video,
 } from 'lucide-react-native';
-import { patientApi } from '../../api/patient';
-import { Colors } from '../../constants/theme';
-import { useAuthStore } from '../../store/authStore';
-import { Appointment, DoshaResult } from '../../types/patient';
+import { patientApi } from '../../../api/patient';
+import { DailyCallModal } from '../../../components/consult/DailyCallModal';
+import { Colors } from '../../../constants/theme';
+import { useAuthStore } from '../../../store/authStore';
+import { Appointment, DoshaResult } from '../../../types/patient';
+import {
+  getBookingDisplayDate,
+  getBookingDisplayTime,
+  getBookingDoctorName,
+  getBookingTimestamp,
+  resolveBookingStatus,
+} from '../../../utils/wellnessHelpers';
 
 export default function PatientHomeScreen() {
   const router = useRouter();
@@ -39,26 +51,56 @@ export default function PatientHomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [upcomingAppointment, setUpcomingAppointment] = useState<Appointment | null>(null);
   const [doshaResult, setDoshaResult] = useState<DoshaResult | null>(null);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [showCallModal, setShowCallModal] = useState(false);
 
-  const loadDashboardData = async () => {
+  const loadUnreadNotifications = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const items = await patientApi.getNotifications();
+      setUnreadNotifications(items.filter((n) => !n.isRead).length);
+    } catch {
+      // Non-blocking badge fetch
+    }
+  }, [user?.id]);
+
+  const loadDashboardData = useCallback(async () => {
     if (!user?.id) return;
     try {
       // 1. Load latest appointment
       const bookings = await patientApi.getPatientBookings(user.id);
-      const active = bookings.find((b) => b.status === 'confirmed' || b.status === 'pending');
-      setUpcomingAppointment(active || null);
+      const upcoming = bookings
+        .filter((b) => {
+          const st = resolveBookingStatus(b);
+          return st === 'confirmed' || st === 'pending';
+        })
+        .sort(
+          (a, b) =>
+            (getBookingTimestamp(a) ?? Number.MAX_SAFE_INTEGER) -
+            (getBookingTimestamp(b) ?? Number.MAX_SAFE_INTEGER)
+        );
+      setUpcomingAppointment(upcoming[0] || null);
 
       // 2. Load Dosha assessment
       const assessment = await patientApi.getDoshaAssessment();
       setDoshaResult(assessment);
+
+      // 3. Load unread notifications count
+      await loadUnreadNotifications();
     } catch {
       // Non-blocking dashboard load
     }
-  };
+  }, [user?.id, loadUnreadNotifications]);
 
   useEffect(() => {
     loadDashboardData();
-  }, [user?.id]);
+  }, [loadDashboardData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadUnreadNotifications();
+    }, [loadUnreadNotifications])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -77,34 +119,45 @@ export default function PatientHomeScreen() {
       >
         {/* Top Header */}
         <View style={styles.topBar}>
-          <View style={styles.userInfo}>
-            <View style={styles.avatar}>
-              <User size={22} color={Colors.cream} />
-            </View>
+          <TouchableOpacity
+            onPress={() => router.push('/(patient)/profile')}
+            style={styles.userInfo}
+            activeOpacity={0.75}
+            accessibilityLabel="Open profile"
+          >
+            {user?.profileImage ? (
+              <Image source={{ uri: user.profileImage }} style={styles.avatarImg} />
+            ) : (
+              <View style={styles.avatar}>
+                <User size={22} color={Colors.cream} />
+              </View>
+            )}
             <View>
               <Text style={styles.greeting}>Namaste,</Text>
               <Text style={styles.userName}>{firstName}</Text>
             </View>
-          </View>
-          <View style={styles.headerIcons}>
+          </TouchableOpacity>
+          <View style={styles.topActions}>
             <TouchableOpacity
-              onPress={() => router.push('/notifications' as any)}
-              style={styles.iconBtn}
+              onPress={() => router.push('/(patient)/notifications')}
+              style={styles.bellBtn}
               activeOpacity={0.7}
+              accessibilityLabel="Notifications"
             >
               <Bell size={18} color={Colors.oliveDeep} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => router.push('/(patient)/cart' as any)}
-              style={styles.iconBtn}
-              activeOpacity={0.7}
-            >
-              <ShoppingBag size={18} color={Colors.oliveDeep} />
+              {unreadNotifications > 0 ? (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>
+                    {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                  </Text>
+                </View>
+              ) : null}
             </TouchableOpacity>
             <TouchableOpacity
               onPress={logout}
               style={styles.logoutBtn}
               activeOpacity={0.7}
+              accessibilityLabel="Sign out"
             >
               <LogOut size={16} color={Colors.oliveDeep} />
             </TouchableOpacity>
@@ -124,21 +177,45 @@ export default function PatientHomeScreen() {
               </Text>
             </View>
             <Text style={styles.upcomingDoctor}>
-              {typeof upcomingAppointment.doctorId === 'object'
-                ? `Dr. ${upcomingAppointment.doctorId.firstName} ${upcomingAppointment.doctorId.lastName}`
-                : upcomingAppointment.doctorName || 'Dr. Ayurveda Specialist'}
+              {getBookingDoctorName(upcomingAppointment)}
             </Text>
             <Text style={styles.upcomingTime}>
-              📅 {upcomingAppointment.date} at {upcomingAppointment.time}
+              📅 {getBookingDisplayDate(upcomingAppointment)} at{' '}
+              {getBookingDisplayTime(upcomingAppointment) || 'Scheduled'}
             </Text>
-            <TouchableOpacity
-              style={styles.upcomingAction}
-              onPress={() => router.push('/(patient)/appointments')}
-              activeOpacity={0.8}
-            >
-              <Video size={16} color={Colors.cream} />
-              <Text style={styles.upcomingActionText}>View Booking & Join</Text>
-            </TouchableOpacity>
+            <View style={styles.upcomingBtnRow}>
+              {upcomingAppointment.consultationType !== 'In-Person' ? (
+                <TouchableOpacity
+                  style={[styles.upcomingAction, { flex: 1 }]}
+                  onPress={() => setShowCallModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <Video size={16} color={Colors.cream} />
+                  <Text style={styles.upcomingActionText}>Join Video Call</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                style={[
+                  upcomingAppointment.consultationType !== 'In-Person'
+                    ? styles.upcomingSecondaryBtn
+                    : [styles.upcomingAction, { flex: 1 }],
+                ]}
+                onPress={() => router.push('/(patient)/(tabs)/appointments')}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={
+                    upcomingAppointment.consultationType !== 'In-Person'
+                      ? styles.upcomingSecondaryText
+                      : styles.upcomingActionText
+                  }
+                >
+                  {upcomingAppointment.consultationType !== 'In-Person'
+                    ? 'Details'
+                    : 'View Booking'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
@@ -146,7 +223,7 @@ export default function PatientHomeScreen() {
         <TouchableOpacity
           style={styles.prakritiCard}
           activeOpacity={0.85}
-          onPress={() => router.push('/(patient)/wellness')}
+          onPress={() => router.push('/(patient)/(tabs)/wellness')}
         >
           <View style={styles.prakritiIconWrap}>
             <Sparkles size={24} color={Colors.turmericGold} />
@@ -173,7 +250,7 @@ export default function PatientHomeScreen() {
           <TouchableOpacity
             style={styles.serviceCard}
             activeOpacity={0.8}
-            onPress={() => router.push('/(patient)/doctors')}
+            onPress={() => router.push('/(patient)/(tabs)/doctors')}
           >
             <View style={[styles.serviceIcon, { backgroundColor: '#eef2e3' }]}>
               <Stethoscope size={24} color={Colors.olive} />
@@ -188,7 +265,7 @@ export default function PatientHomeScreen() {
           <TouchableOpacity
             style={styles.serviceCard}
             activeOpacity={0.8}
-            onPress={() => router.push('/(patient)/appointments')}
+            onPress={() => router.push('/(patient)/(tabs)/appointments')}
           >
             <View style={[styles.serviceIcon, { backgroundColor: '#fff8e6' }]}>
               <Calendar size={24} color={Colors.turmericGold} />
@@ -203,7 +280,7 @@ export default function PatientHomeScreen() {
           <TouchableOpacity
             style={styles.serviceCard}
             activeOpacity={0.8}
-            onPress={() => router.push('/(patient)/wellness')}
+            onPress={() => router.push('/(patient)/(tabs)/wellness')}
           >
             <View style={[styles.serviceIcon, { backgroundColor: '#e8f5e9' }]}>
               <Salad size={24} color={Colors.success} />
@@ -218,7 +295,7 @@ export default function PatientHomeScreen() {
           <TouchableOpacity
             style={styles.serviceCard}
             activeOpacity={0.8}
-            onPress={() => router.push('/(patient)/records')}
+            onPress={() => router.push('/(patient)/(tabs)/records')}
           >
             <View style={[styles.serviceIcon, { backgroundColor: '#f3e5f5' }]}>
               <HeartPulse size={24} color="#7b1fa2" />
@@ -228,34 +305,107 @@ export default function PatientHomeScreen() {
               Upload prescriptions, view OCR medicine drafts and doctor reviews
             </Text>
           </TouchableOpacity>
+        </View>
 
-          {/* 5. Pharmacy Orders */}
+        {/* Holistic Care & Knowledge Section */}
+        <Text style={styles.sectionHeader}>Holistic Care & Knowledge</Text>
+
+        {/* Full Prescription & Wellness Featured Card */}
+        <TouchableOpacity
+          style={styles.pwFeaturedCard}
+          activeOpacity={0.85}
+          onPress={() => router.push('/(patient)/prescription-wellness' as any)}
+        >
+          <View style={[styles.serviceIcon, { backgroundColor: '#e8f5e9', marginBottom: 0 }]}>
+            <Salad size={24} color={Colors.success} />
+          </View>
+          <View style={styles.prakritiContent}>
+            <Text style={styles.prakritiTitle}>Prescription & Wellness</Text>
+            <Text style={styles.prakritiDesc}>
+              Doctor medicines, 7-day meal planner, yoga videos & diet plan requests
+            </Text>
+          </View>
+          <ArrowRight size={18} color={Colors.olive} />
+        </TouchableOpacity>
+
+        <View style={styles.grid}>
+          {/* 1. Ayurvedic Treatments */}
           <TouchableOpacity
             style={styles.serviceCard}
             activeOpacity={0.8}
-            onPress={() => router.push('/(patient)/orders' as any)}
+            onPress={() => router.push('/(patient)/treatments' as any)}
           >
-            <View style={[styles.serviceIcon, { backgroundColor: '#e1f5fe' }]}>
-              <Package size={24} color="#0288d1" />
+            <View style={[styles.serviceIcon, { backgroundColor: '#eef3e4' }]}>
+              <Leaf size={24} color={Colors.oliveAction} />
             </View>
-            <Text style={styles.serviceTitle}>Pharmacy Orders</Text>
+            <Text style={styles.serviceTitle}>Treatments</Text>
             <Text style={styles.serviceDesc}>
-              Track dispatched medicines, courier delivery, and status
+              16 health areas with herbal remedies, diet & bilingual care guides
             </Text>
           </TouchableOpacity>
 
-          {/* 6. Pharmacy Cart */}
+          {/* 2. Health Blogs & Videos */}
+          <TouchableOpacity
+            style={styles.serviceCard}
+            activeOpacity={0.8}
+            onPress={() => router.push('/(patient)/blogs' as any)}
+          >
+            <View style={[styles.serviceIcon, { backgroundColor: '#fdf4eb' }]}>
+              <BookOpen size={24} color={Colors.barkBrown} />
+            </View>
+            <Text style={styles.serviceTitle}>Blogs & Videos</Text>
+            <Text style={styles.serviceDesc}>
+              Expert Ayurvedic articles, wellness videos & Hindi translation
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Ayurvedic Pharmacy & Orders Section */}
+        <Text style={styles.sectionHeader}>Ayurvedic Pharmacy & Orders</Text>
+
+        <TouchableOpacity
+          style={styles.pwFeaturedCard}
+          activeOpacity={0.85}
+          onPress={() => router.push('/(patient)/medicines' as any)}
+        >
+          <View style={[styles.serviceIcon, { backgroundColor: '#eef2e3', marginBottom: 0 }]}>
+            <Pill size={24} color={Colors.oliveAction} />
+          </View>
+          <View style={styles.prakritiContent}>
+            <Text style={styles.prakritiTitle}>Ayurvedic Medicines Store</Text>
+            <Text style={styles.prakritiDesc}>
+              Browse verified herbal formulations, search by ailment & order online
+            </Text>
+          </View>
+          <ArrowRight size={18} color={Colors.olive} />
+        </TouchableOpacity>
+
+        <View style={styles.grid}>
           <TouchableOpacity
             style={styles.serviceCard}
             activeOpacity={0.8}
             onPress={() => router.push('/(patient)/cart' as any)}
           >
-            <View style={[styles.serviceIcon, { backgroundColor: '#fff3e0' }]}>
-              <ShoppingBag size={24} color="#f57c00" />
+            <View style={[styles.serviceIcon, { backgroundColor: '#fff8e6' }]}>
+              <ShoppingCart size={24} color={Colors.turmericGold} />
             </View>
-            <Text style={styles.serviceTitle}>Prescription Cart</Text>
+            <Text style={styles.serviceTitle}>My Cart</Text>
             <Text style={styles.serviceDesc}>
-              Review doctor prescribed formulations and checkout
+              Review cart & doctor-prescribed items before checkout
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.serviceCard}
+            activeOpacity={0.8}
+            onPress={() => router.push('/(patient)/orders' as any)}
+          >
+            <View style={[styles.serviceIcon, { backgroundColor: '#fdf4eb' }]}>
+              <Package size={24} color={Colors.barkBrown} />
+            </View>
+            <Text style={styles.serviceTitle}>My Orders</Text>
+            <Text style={styles.serviceDesc}>
+              Track Delhivery shipments, delivery updates & order history
             </Text>
           </TouchableOpacity>
         </View>
@@ -281,6 +431,29 @@ export default function PatientHomeScreen() {
           </View>
         </TouchableOpacity>
       </ScrollView>
+
+      <DailyCallModal
+        visible={showCallModal && Boolean(upcomingAppointment)}
+        onClose={() => setShowCallModal(false)}
+        bookingId={upcomingAppointment?._id}
+        role="patient"
+        participantTitle={
+          upcomingAppointment ? getBookingDoctorName(upcomingAppointment) : 'Doctor'
+        }
+        dateLabel={
+          upcomingAppointment ? getBookingDisplayDate(upcomingAppointment) : undefined
+        }
+        timeLabel={
+          upcomingAppointment ? getBookingDisplayTime(upcomingAppointment) : undefined
+        }
+        fallbackLink={
+          upcomingAppointment
+            ? (upcomingAppointment.meetLink && upcomingAppointment.meetLink !== 'no'
+                ? upcomingAppointment.meetLink
+                : '') || upcomingAppointment.meetingLink
+            : undefined
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -314,6 +487,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  avatarImg: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.sagePale,
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bellBtn: {
+    position: 'relative',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Colors.sagePale,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: Colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  bellBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
   greeting: {
     fontSize: 12,
     color: Colors.inkMuted,
@@ -324,35 +536,15 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: Colors.oliveDeep,
   },
-  headerIcons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: Colors.sagePale,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
   logoutBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.sagePale,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.border,
-  },
-  logoutText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.oliveDeep,
   },
   upcomingCard: {
     backgroundColor: '#ffffff',
@@ -424,6 +616,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.cream,
   },
+  upcomingBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  upcomingSecondaryBtn: {
+    backgroundColor: Colors.sagePale,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  upcomingSecondaryText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
+  },
   prakritiCard: {
     backgroundColor: Colors.surface,
     borderRadius: 20,
@@ -438,6 +650,22 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
     shadowRadius: 10,
+    elevation: 2,
+  },
+  pwFeaturedCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 18,
+    padding: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    shadowColor: Colors.ink,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
     elevation: 2,
   },
   prakritiIconWrap: {

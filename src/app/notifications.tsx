@@ -89,11 +89,11 @@ export default function NotificationsScreen() {
 
     // Smart route handling based on notification type
     if (notif.type === 'appointment' || notif.message.toLowerCase().includes('appointment')) {
-      router.push(isDoctor ? ('/(doctor)/appointments' as any) : ('/(patient)/appointments' as any));
+      router.push(isDoctor ? ('/(doctor)/appointments' as any) : ('/(patient)/(tabs)/appointments' as any));
     } else if (notif.type === 'order' || notif.message.toLowerCase().includes('order')) {
       router.push('/(patient)/orders' as any);
     } else if (notif.type === 'diet' || notif.type === 'diet_plan' || notif.message.toLowerCase().includes('diet')) {
-      router.push('/(patient)/wellness' as any);
+      router.push('/(patient)/prescription-wellness' as any);
     } else if (notif.message.toLowerCase().includes('prescription')) {
       router.push('/(patient)/cart' as any);
     }

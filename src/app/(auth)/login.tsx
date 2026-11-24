@@ -52,7 +52,7 @@ export default function LoginScreen() {
       if (role === 'doctor') {
         router.replace('/(doctor)');
       } else {
-        router.replace('/(patient)');
+        router.replace('/(patient)/(tabs)');
       }
     } catch (err: any) {
       console.error('[AUTH] Login error:', err?.message || err);

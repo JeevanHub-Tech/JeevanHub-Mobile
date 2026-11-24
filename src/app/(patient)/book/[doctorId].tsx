@@ -141,7 +141,7 @@ export default function BookAppointmentScreen() {
         [
           {
             text: 'View Bookings',
-            onPress: () => router.replace('/(patient)/appointments'),
+            onPress: () => router.replace('/(patient)/(tabs)/appointments'),
           },
         ]
       );

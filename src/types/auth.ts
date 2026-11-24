@@ -15,6 +15,7 @@ export interface User {
   age?: number;
   dob?: string;
   zipCode?: string;
+  address?: string;
   // Doctor specific fields
   registrationNumber?: string;
   specialization?: string[] | string;
@@ -25,7 +26,6 @@ export interface User {
   dietPlanFee?: number;
   approvalStatus?: string;
   upiId?: string;
-  address?: string;
   certificate?: string;
   languages?: string[];
   introduction?: string;

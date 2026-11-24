@@ -72,8 +72,11 @@ export interface DoctorAppointment {
   isPaid?: boolean;
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
+  dateOfAppointment?: string;
+  timeSlot?: string;
   consultationType: 'Online' | 'In-Person';
   status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
+  requestAccept?: 'pending' | 'accepted' | 'denied';
   fee: number;
   notes?: string;
   symptoms?: string;
@@ -81,10 +84,8 @@ export interface DoctorAppointment {
   meetingLink?: string;
   meetLink?: string;
   dailyRoomUrl?: string;
-  dateOfAppointment?: string;
-  requestAccept?: 'pending' | 'accepted' | 'denied';
   diagnosis?: string;
-  rating?: number;
+  rating?: number | null;
   review?: string;
   recommendedSupplements?: PrescribedSupplement[];
   createdAt?: string;
