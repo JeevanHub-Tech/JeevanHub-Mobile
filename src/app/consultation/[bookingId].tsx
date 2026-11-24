@@ -8,6 +8,7 @@ import {
   Platform,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -21,11 +22,15 @@ import {
   ExternalLink,
   FileEdit,
   FileText,
+  Link as LinkIcon,
   PhoneOff,
+  Save,
   ShieldCheck,
   User,
   Video,
+  X,
 } from 'lucide-react-native';
+import { apiClient } from '../../api/client';
 import { consultationApi } from '../../api/consultation';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
@@ -39,18 +44,23 @@ export default function ConsultationRoomScreen() {
   const [booking, setBooking] = useState<any>(null);
   const [roomUrl, setRoomUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionStartTime, setSessionStartTime] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [sessionActive, setSessionActive] = useState(false);
 
+  // Backup link editing state (web parity with AppointmentSlots.jsx)
+  const [editingLink, setEditingLink] = useState(false);
+  const [backupLinkValue, setBackupLinkValue] = useState('');
+  const [savingLink, setSavingLink] = useState(false);
+
+  // Wall-clock timer that doesn't freeze in background
   useEffect(() => {
-    let interval: any = null;
-    if (sessionActive) {
-      interval = setInterval(() => {
-        setElapsedSeconds((prev) => prev + 1);
-      }, 1000);
-    }
+    if (!sessionActive || !sessionStartTime) return;
+    const interval = setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - sessionStartTime) / 1000));
+    }, 1000);
     return () => clearInterval(interval);
-  }, [sessionActive]);
+  }, [sessionActive, sessionStartTime]);
 
   const fetchSessionInfo = async () => {
     if (!bookingId) return;
@@ -62,13 +72,19 @@ export default function ConsultationRoomScreen() {
 
       setBooking(bookingData);
 
-      const computedUrl =
-        joinInfo?.url ||
-        joinInfo?.roomUrl ||
-        bookingData?.meetingLink ||
-        'https://meet.google.com';
+      let computedUrl = joinInfo?.url || joinInfo?.roomUrl;
+      if (!computedUrl) {
+        if (bookingData?.meetLink && bookingData.meetLink !== 'no') {
+          computedUrl = bookingData.meetLink;
+        } else if (bookingData?.meetingLink && bookingData.meetingLink !== 'no') {
+          computedUrl = bookingData.meetingLink;
+        } else {
+          computedUrl = `https://meet.jit.si/JeevanHub-${bookingId}`;
+        }
+      }
 
-      setRoomUrl(computedUrl);
+      setRoomUrl(computedUrl || null);
+      setBackupLinkValue(bookingData?.meetLink && bookingData.meetLink !== 'no' ? bookingData.meetLink : '');
     } catch (err) {
       console.error('Error fetching consultation session:', err);
     } finally {
@@ -88,6 +104,9 @@ export default function ConsultationRoomScreen() {
 
   const handleLaunchVideoRoom = async () => {
     if (!roomUrl) return;
+    if (!sessionStartTime) {
+      setSessionStartTime(Date.now());
+    }
     setSessionActive(true);
     try {
       await WebBrowser.openBrowserAsync(roomUrl, {
@@ -99,6 +118,23 @@ export default function ConsultationRoomScreen() {
       Linking.openURL(roomUrl).catch(() => {
         Alert.alert('Error', 'Unable to launch consultation video stream.');
       });
+    }
+  };
+
+  const handleSaveBackupLink = async () => {
+    if (!backupLinkValue.trim()) return;
+    setSavingLink(true);
+    try {
+      await apiClient.put(`/api/bookings/update/meet-link/${bookingId}`, {
+        meetLink: backupLinkValue.trim(),
+      });
+      setRoomUrl(backupLinkValue.trim());
+      setEditingLink(false);
+      Alert.alert('Saved', 'Meeting link updated successfully.');
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Could not update meeting link.');
+    } finally {
+      setSavingLink(false);
     }
   };
 
@@ -148,6 +184,8 @@ export default function ConsultationRoomScreen() {
       ? booking.patientId._id
       : booking?.patientId;
 
+  const complaints = booking?.patientIllness || booking?.symptoms || '';
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       {/* Top Header */}
@@ -191,9 +229,58 @@ export default function ConsultationRoomScreen() {
           >
             <Video size={20} color={Colors.cream} />
             <Text style={styles.joinBtnText}>
-              {sessionActive ? 'Re-open Video Call' : 'Launch Video Room'}
+              {sessionActive ? 'Re-open Video Room' : 'Launch Video Room'}
             </Text>
           </TouchableOpacity>
+
+          {/* Backup Meeting Link Bar (Web Parity) */}
+          {isDoctor && (
+            <View style={styles.linkBarWrap}>
+              {!editingLink ? (
+                <TouchableOpacity
+                  style={styles.editLinkBtn}
+                  onPress={() => setEditingLink(true)}
+                  activeOpacity={0.7}
+                >
+                  <LinkIcon size={13} color="#a3b899" />
+                  <Text style={styles.editLinkBtnText}>
+                    {backupLinkValue ? 'Change Meeting Link (Zoom / Meet)' : 'Add Custom Meeting Link (Zoom / Meet)'}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.linkInputBox}>
+                  <TextInput
+                    style={styles.linkInput}
+                    placeholder="e.g. https://meet.google.com/abc-defg-hij"
+                    placeholderTextColor="#64748b"
+                    value={backupLinkValue}
+                    onChangeText={setBackupLinkValue}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <View style={styles.linkActionButtons}>
+                    <TouchableOpacity
+                      style={styles.saveLinkBtn}
+                      onPress={handleSaveBackupLink}
+                      disabled={savingLink}
+                    >
+                      {savingLink ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
+                      ) : (
+                        <Save size={14} color="#ffffff" />
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.cancelLinkBtn}
+                      onPress={() => setEditingLink(false)}
+                    >
+                      <X size={14} color="#94a3b8" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
         </View>
 
         {/* Doctor In-Consultation Side Actions */}
@@ -227,10 +314,10 @@ export default function ConsultationRoomScreen() {
         )}
 
         {/* Patient Symptoms Card */}
-        {booking?.symptoms ? (
+        {complaints ? (
           <View style={styles.symptomsCard}>
             <Text style={styles.symptomsTitle}>Chief Complaints / Reported Symptoms:</Text>
-            <Text style={styles.symptomsBody}>{booking.symptoms}</Text>
+            <Text style={styles.symptomsBody}>{complaints}</Text>
           </View>
         ) : null}
 
@@ -375,6 +462,53 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: Colors.cream,
+  },
+  linkBarWrap: {
+    width: '100%',
+    marginTop: 12,
+  },
+  editLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+  },
+  editLinkBtnText: {
+    fontSize: 11.5,
+    color: '#a3b899',
+    fontWeight: '600',
+    textDecorationLine: 'underline',
+  },
+  linkInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    gap: 6,
+  },
+  linkInput: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 12,
+    paddingVertical: 6,
+  },
+  linkActionButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  saveLinkBtn: {
+    backgroundColor: Colors.oliveAction,
+    padding: 6,
+    borderRadius: 6,
+  },
+  cancelLinkBtn: {
+    padding: 6,
   },
   toolsCard: {
     backgroundColor: '#252f19',

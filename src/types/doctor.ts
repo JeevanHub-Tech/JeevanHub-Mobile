@@ -65,6 +65,8 @@ export interface DoctorAppointment {
   patientAge?: number;
   patientGender?: string;
   dietPlanRequested?: boolean;
+  dietPlanFee?: number;
+  dietPlanStatus?: string;
   amountPaid?: number;
   paymentStatus?: string;
   isPaid?: boolean;

@@ -48,6 +48,29 @@ export function isBookingUpcoming(b: any): boolean {
   return true;
 }
 
+export function isBookingOverdue(b: any): boolean {
+  if (isBookingCompleted(b)) return false;
+  if (b?.requestAccept === 'denied' || b?.status === 'cancelled') return false;
+
+  const d = getBookingDate(b);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+
+  // Past dates are overdue if not completed
+  if (d < startOfToday) {
+    return true;
+  }
+
+  // If appointment is today, check if 15 minutes past scheduled time
+  if (isBookingToday(b)) {
+    // If appointment has an hour/min in dateOfAppointment
+    const apptTime = d.getTime();
+    return now.getTime() > apptTime + 15 * 60 * 1000;
+  }
+
+  return false;
+}
+
 export function formatBookingDate(b: any): string {
   const d = getBookingDate(b);
   const now = new Date();
@@ -151,12 +174,20 @@ export function getBookingComplaints(b: any): string {
   return b?.patientIllness || b?.symptoms || '';
 }
 
-export function getBookingStatusLabel(b: any): { label: string; isCompleted: boolean; isDenied: boolean } {
+export function getBookingStatusLabel(b: any): {
+  label: string;
+  isCompleted: boolean;
+  isDenied: boolean;
+  isOverdue: boolean;
+} {
   if (b?.requestAccept === 'denied' || b?.status === 'cancelled') {
-    return { label: 'DENIED', isCompleted: false, isDenied: true };
+    return { label: 'DENIED', isCompleted: false, isDenied: true, isOverdue: false };
   }
   if (isBookingCompleted(b)) {
-    return { label: 'COMPLETED', isCompleted: true, isDenied: false };
+    return { label: 'COMPLETED', isCompleted: true, isDenied: false, isOverdue: false };
   }
-  return { label: 'UPCOMING', isCompleted: false, isDenied: false };
+  if (isBookingOverdue(b)) {
+    return { label: 'OVERDUE', isCompleted: false, isDenied: false, isOverdue: true };
+  }
+  return { label: 'UPCOMING', isCompleted: false, isDenied: false, isOverdue: false };
 }

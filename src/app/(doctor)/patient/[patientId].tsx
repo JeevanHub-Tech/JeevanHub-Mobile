@@ -17,6 +17,7 @@ import {
   Activity,
   ArrowLeft,
   Calendar,
+  CheckCircle,
   Clock,
   ExternalLink,
   FileText,
@@ -26,11 +27,19 @@ import {
   Phone,
   Pill,
   Sparkles,
+  Star,
   User,
 } from 'lucide-react-native';
 import { doctorApi } from '../../../api/doctor';
 import { Colors } from '../../../constants/theme';
 import { PatientDossier } from '../../../types/doctor';
+import {
+  formatBookingDate,
+  formatBookingTime,
+  getBookingComplaints,
+  getBookingFee,
+  getBookingMode,
+} from '../../../utils/bookingHelpers';
 
 export default function PatientDossierScreen() {
   const router = useRouter();
@@ -288,31 +297,80 @@ export default function PatientDossierScreen() {
               </Text>
             </View>
           ) : (
-            consultations.map((c, idx) => (
-              <View key={c._id || idx} style={styles.historyCard}>
-                <View style={styles.historyTop}>
-                  <Text style={styles.historyDate}>
-                    📅 {c.date} at {c.time}
-                  </Text>
-                  <Text style={styles.historyStatus}>{c.status}</Text>
-                </View>
+            consultations.map((c, idx) => {
+              const complaints = getBookingComplaints(c);
+              const fee = getBookingFee(c);
+              const mode = getBookingMode(c);
+              const supplements = c.recommendedSupplements || [];
 
-                {c.symptoms ? (
-                  <Text style={styles.historySymptoms}>Chief Complaints: {c.symptoms}</Text>
-                ) : null}
-
-                {c.recommendedSupplements && c.recommendedSupplements.length > 0 && (
-                  <View style={styles.supplementsList}>
-                    <Text style={styles.supplementsTitle}>Prescribed Formulations:</Text>
-                    {c.recommendedSupplements.map((s, sIdx) => (
-                      <Text key={sIdx} style={styles.supplementItem}>
-                        • {s.medicineName} — {s.dosage} ({s.timing || 'Daily'})
+              return (
+                <View key={c._id || idx} style={styles.historyCard}>
+                  {/* Top Header: Date, Time & Mode */}
+                  <View style={styles.historyTop}>
+                    <View style={styles.historyDateTimeWrap}>
+                      <Clock size={13} color={Colors.oliveDeep} />
+                      <Text style={styles.historyDate}>
+                        {formatBookingDate(c)} • {formatBookingTime(c)}
                       </Text>
-                    ))}
+                    </View>
+                    <View style={styles.historyTopRight}>
+                      <Text style={styles.historyModeBadge}>{mode}</Text>
+                      <Text style={styles.historyFeeBadge}>₹{fee}</Text>
+                    </View>
                   </View>
-                )}
-              </View>
-            ))
+
+                  {/* Reason for Visit */}
+                  <View style={styles.historyDetailRow}>
+                    <Text style={styles.historyFieldLabel}>Reason for Visit:</Text>
+                    <Text style={styles.historyFieldValue}>
+                      {complaints || 'General Ayurvedic follow-up'}
+                    </Text>
+                  </View>
+
+                  {/* Diagnosis */}
+                  {c.diagnosis ? (
+                    <View style={styles.historyDetailRow}>
+                      <Text style={styles.historyFieldLabel}>Diagnosis:</Text>
+                      <Text style={[styles.historyFieldValue, { fontWeight: '700', color: Colors.oliveDeep }]}>
+                        {c.diagnosis}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Prescribed Formulations */}
+                  {supplements.length > 0 && (
+                    <View style={styles.supplementsList}>
+                      <Text style={styles.supplementsTitle}>
+                        Prescribed Formulations ({supplements.length}):
+                      </Text>
+                      {supplements.map((s, sIdx) => (
+                        <View key={sIdx} style={styles.supplementRow}>
+                          <Pill size={12} color={Colors.oliveAction} />
+                          <Text style={styles.supplementItem}>
+                            <Text style={{ fontWeight: '700' }}>{s.medicineName}</Text>
+                            {s.dosage ? ` — ${s.dosage}` : ''}
+                            {s.instructions ? ` (${s.instructions})` : ''}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {/* Patient Review if given */}
+                  {c.rating ? (
+                    <View style={styles.historyReviewBox}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Star size={11} color={Colors.turmericGold} fill={Colors.turmericGold} />
+                        <Text style={styles.historyRatingText}>{c.rating}.0</Text>
+                      </View>
+                      {c.review ? (
+                        <Text style={styles.historyReviewText}>"{c.review}"</Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })
           )}
         </View>
       </ScrollView>
@@ -555,40 +613,82 @@ const styles = StyleSheet.create({
     color: Colors.inkStrong,
   },
   historyCard: {
-    backgroundColor: Colors.cream,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: Colors.border,
+    shadowColor: Colors.ink,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 3,
+    elevation: 1,
   },
   historyTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    paddingBottom: 8,
+  },
+  historyDateTimeWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   historyDate: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '800',
     color: Colors.oliveDeep,
   },
-  historyStatus: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.success,
-    textTransform: 'uppercase',
+  historyTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  historySymptoms: {
-    fontSize: 12,
-    color: Colors.inkMuted,
+  historyModeBadge: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: Colors.oliveAction,
+    backgroundColor: '#e8efe0',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  historyFeeBadge: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.oliveDeep,
+    backgroundColor: Colors.creamTint,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  historyDetailRow: {
     marginBottom: 6,
+  },
+  historyFieldLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.inkMuted,
+    marginBottom: 2,
+  },
+  historyFieldValue: {
+    fontSize: 12,
+    color: Colors.inkStrong,
+    lineHeight: 16,
   },
   supplementsList: {
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    paddingTop: 6,
-    gap: 2,
+    paddingTop: 8,
+    marginTop: 4,
+    gap: 4,
   },
   supplementsTitle: {
     fontSize: 11,
@@ -596,8 +696,36 @@ const styles = StyleSheet.create({
     color: Colors.oliveDeep,
     marginBottom: 2,
   },
+  supplementRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.creamTint,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
   supplementItem: {
     fontSize: 11,
     color: Colors.inkStrong,
+    flex: 1,
+  },
+  historyReviewBox: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    gap: 3,
+  },
+  historyRatingText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.inkStrong,
+  },
+  historyReviewText: {
+    fontSize: 11.5,
+    fontStyle: 'italic',
+    color: Colors.inkMuted,
+    lineHeight: 15,
   },
 });

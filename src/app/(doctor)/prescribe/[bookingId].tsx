@@ -44,6 +44,11 @@ import {
   MedicineCatalogItem,
   PrescribedSupplement,
 } from '../../../types/doctor';
+import {
+  formatBookingDate,
+  formatBookingTime,
+  getBookingComplaints,
+} from '../../../utils/bookingHelpers';
 
 type WorkbenchTab = 'medicines' | 'diet' | 'yoga' | 'dossier';
 
@@ -139,7 +144,11 @@ export default function PrescribeScreen() {
       const data = await doctorApi.getBookingById(bookingId);
       if (data) {
         setBooking(data);
-        if (data.notes) setDiagnosis(data.notes);
+        if (data.diagnosis) {
+          setDiagnosis(data.diagnosis);
+        } else if (data.notes) {
+          setDiagnosis(data.notes);
+        }
 
         // Fetch existing diet & yoga if present
         doctorApi.getDietYogaByBooking(bookingId).then((dy) => {
@@ -367,7 +376,7 @@ export default function PrescribeScreen() {
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={styles.headerTitle}>Clinical Workbench</Text>
           <Text style={styles.headerSubtitle}>
-            {patientName} • {booking?.date || 'Today'}
+            {patientName} • {formatBookingDate(booking)}
           </Text>
         </View>
 
@@ -431,14 +440,55 @@ export default function PrescribeScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+        {/* Paid Diet Plan Alert Banner (Web Parity) */}
+        {booking?.dietPlanRequested && (
+          <View style={styles.dietPlanBanner}>
+            <View style={styles.dietPlanBannerLeft}>
+              <View style={styles.dietPlanIconWrap}>
+                <Salad size={22} color={Colors.oliveDeep} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dietPlanBannerTitle}>
+                  Paid Personalized Diet Plan (+₹{booking.dietPlanFee || 350})
+                </Text>
+                <Text style={styles.dietPlanBannerDesc}>
+                  Patient requested a customized 7-day Ayurvedic meal plan. Please review and tailor the "7-Day Diet" tab below.
+                </Text>
+              </View>
+            </View>
+            <View
+              style={[
+                styles.dietPlanBadge,
+                booking.dietPlanStatus === 'completed'
+                  ? styles.dietPlanBadgeDone
+                  : styles.dietPlanBadgeAction,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.dietPlanBadgeText,
+                  booking.dietPlanStatus === 'completed'
+                    ? styles.dietPlanBadgeTextDone
+                    : styles.dietPlanBadgeTextAction,
+                ]}
+              >
+                {booking.dietPlanStatus === 'completed' ? '✓ Diet Plan Published' : '⚡ Action Required'}
+              </Text>
+            </View>
+          </View>
+        )}
+
         {/* ─── TAB 1: MEDICINES & DIAGNOSIS ───────────────────────────────── */}
         {activeTab === 'medicines' && (
           <>
             {/* Symptoms Alert */}
-            {booking?.symptoms ? (
+            {getBookingComplaints(booking) ? (
               <View style={styles.complaintsCard}>
-                <Text style={styles.complaintsTitle}>Patient's Reported Symptoms:</Text>
-                <Text style={styles.complaintsText}>{booking.symptoms}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Activity size={14} color={Colors.oliveDeep} />
+                  <Text style={styles.complaintsTitle}>Patient's Reason & Symptoms:</Text>
+                </View>
+                <Text style={styles.complaintsText}>{getBookingComplaints(booking)}</Text>
               </View>
             ) : null}
 
@@ -449,6 +499,7 @@ export default function PrescribeScreen() {
                 style={styles.diagnosisInput}
                 value={diagnosis}
                 onChangeText={setDiagnosis}
+                onBlur={handleSaveDiagnosis}
                 placeholder="e.g. Vataja Grahani / Pitta-kapha Jvara / Stress-induced insomnia..."
                 placeholderTextColor={Colors.inkMuted}
                 multiline
@@ -1044,6 +1095,63 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#fde68a',
     gap: 3,
+  },
+  dietPlanBanner: {
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderLeftWidth: 4,
+    borderLeftColor: Colors.oliveAction,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  dietPlanBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  dietPlanIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#dcfce7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dietPlanBannerTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  dietPlanBannerDesc: {
+    fontSize: 11.5,
+    color: '#15803d',
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  dietPlanBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  dietPlanBadgeDone: {
+    backgroundColor: '#166534',
+  },
+  dietPlanBadgeAction: {
+    backgroundColor: '#d97706',
+  },
+  dietPlanBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  dietPlanBadgeTextDone: {
+    color: '#ffffff',
+  },
+  dietPlanBadgeTextAction: {
+    color: '#ffffff',
   },
   complaintsTitle: {
     fontSize: 11,

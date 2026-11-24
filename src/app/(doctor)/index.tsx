@@ -48,6 +48,7 @@ import {
   getBookingMode,
   getBookingStatusLabel,
   isBookingCompleted,
+  isBookingOverdue,
   isBookingToday,
   isBookingUpcoming,
 } from '../../utils/bookingHelpers';
@@ -59,6 +60,7 @@ export default function DoctorHomeScreen() {
 
   const [bookings, setBookings] = useState<DoctorAppointment[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
+  const [averageRating, setAverageRating] = useState('4.8');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -75,6 +77,18 @@ export default function DoctorHomeScreen() {
       setBookings(bookingsRes || []);
       setProfileData(profileRes || null);
       if (profileRes) updateUser(profileRes);
+
+      if (user?.email) {
+        doctorApi.getDoctorReviews(user.email).then((revs) => {
+          if (Array.isArray(revs) && revs.length > 0) {
+            const avg = (
+              revs.reduce((sum: number, r: any) => sum + Number(r.rating || r.stars || 5), 0) /
+              revs.length
+            ).toFixed(1);
+            setAverageRating(avg);
+          }
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error('Error loading doctor dashboard:', err);
     } finally {
@@ -98,13 +112,17 @@ export default function DoctorHomeScreen() {
     .sort((a, b) => new Date(a.dateOfAppointment || a.date).getTime() - new Date(b.dateOfAppointment || b.date).getTime());
 
   const todayCompleted = todayBookings.filter((b) => isBookingCompleted(b));
-
   const todayQueue = todayBookings.filter((b) => !isBookingCompleted(b));
+  const overdueToday = todayQueue.filter((b) => isBookingOverdue(b));
+  const upcomingToday = todayQueue.filter((b) => !isBookingOverdue(b));
 
   const activeNextAppointment =
-    todayQueue[0] ||
+    upcomingToday[0] ||
+    overdueToday[0] ||
     bookings.find((b) => isBookingUpcoming(b)) ||
     null;
+
+  const isHeroOverdue = activeNextAppointment ? isBookingOverdue(activeNextAppointment) : false;
 
   // ─── Dynamic Onboarding & Clinical Readiness Checks ────────────────────────
   const isApproved = (profileData?.approvalStatus || user?.approvalStatus) === 'Approved';
@@ -316,7 +334,7 @@ export default function DoctorHomeScreen() {
             <View style={styles.statTopRow}>
               <View style={styles.ratingRow}>
                 <Star size={11} color={Colors.turmericGold} fill={Colors.turmericGold} />
-                <Text style={styles.statNumber}>{user?.rating || 4.9}</Text>
+                <Text style={styles.statNumber}>{averageRating}</Text>
               </View>
               <ChevronRight size={13} color={Colors.inkMuted} />
             </View>
@@ -341,9 +359,26 @@ export default function DoctorHomeScreen() {
         {activeNextAppointment ? (
           <View style={styles.nextCard}>
             <View style={styles.nextHeader}>
-              <View style={styles.nextBadge}>
-                <View style={styles.liveDot} />
-                <Text style={styles.nextBadgeText}>Next Consultation</Text>
+              <View
+                style={[
+                  styles.nextBadge,
+                  isHeroOverdue && styles.overdueBadge,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.liveDot,
+                    isHeroOverdue && { backgroundColor: '#dc2626' },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.nextBadgeText,
+                    isHeroOverdue && styles.overdueBadgeText,
+                  ]}
+                >
+                  {isHeroOverdue ? 'Overdue / Unattended' : 'Next Consultation'}
+                </Text>
               </View>
               <Text style={styles.nextMode}>{getBookingMode(activeNextAppointment)}</Text>
             </View>
@@ -362,6 +397,15 @@ export default function DoctorHomeScreen() {
                 Chief Complaints: {getBookingComplaints(activeNextAppointment)}
               </Text>
             ) : null}
+
+            {isHeroOverdue && (
+              <View style={styles.overdueWarningBox}>
+                <AlertCircle size={14} color="#b91c1c" />
+                <Text style={styles.overdueWarningText}>
+                  Scheduled slot time has passed. Please launch call, prescribe, or conclude this visit.
+                </Text>
+              </View>
+            )}
 
             {/* Quick Action Buttons */}
             <View style={styles.nextActionsRow}>
@@ -421,6 +465,7 @@ export default function DoctorHomeScreen() {
             <View style={styles.timelineList}>
               {todayBookings.map((b, idx) => {
                 const isDone = isBookingCompleted(b);
+                const isOverdue = !isDone && isBookingOverdue(b);
                 const timeStr = formatBookingTime(b);
                 const modeStr = getBookingMode(b);
                 const pName =
@@ -442,16 +487,24 @@ export default function DoctorHomeScreen() {
                     <View
                       style={[
                         styles.timelineStatusBadge,
-                        isDone ? styles.statusDoneBadge : styles.statusWaitBadge,
+                        isDone
+                          ? styles.statusDoneBadge
+                          : isOverdue
+                          ? styles.statusOverdueBadge
+                          : styles.statusWaitBadge,
                       ]}
                     >
                       <Text
                         style={[
                           styles.timelineStatusText,
-                          isDone ? styles.statusDoneText : styles.statusWaitText,
+                          isDone
+                            ? styles.statusDoneText
+                            : isOverdue
+                            ? styles.statusOverdueText
+                            : styles.statusWaitText,
                         ]}
                       >
-                        {isDone ? 'Completed' : 'Upcoming'}
+                        {isDone ? 'Completed' : isOverdue ? 'Overdue' : 'Upcoming'}
                       </Text>
                     </View>
                   </View>
@@ -810,6 +863,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 8,
   },
+  overdueBadge: {
+    backgroundColor: '#fee2e2',
+  },
+  overdueBadgeText: {
+    color: '#b91c1c',
+  },
   liveDot: {
     width: 6,
     height: 6,
@@ -845,6 +904,24 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 8,
     lineHeight: 16,
+  },
+  overdueWarningBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#fff1f2',
+    borderWidth: 1,
+    borderColor: '#fecdd3',
+    padding: 8,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  overdueWarningText: {
+    fontSize: 11.5,
+    color: '#b91c1c',
+    fontWeight: '600',
+    flex: 1,
+    lineHeight: 15,
   },
   nextActionsRow: {
     flexDirection: 'row',
@@ -992,6 +1069,9 @@ const styles = StyleSheet.create({
   statusWaitBadge: {
     backgroundColor: '#fef3c7',
   },
+  statusOverdueBadge: {
+    backgroundColor: '#fee2e2',
+  },
   timelineStatusText: {
     fontSize: 10,
     fontWeight: '700',
@@ -1001,6 +1081,9 @@ const styles = StyleSheet.create({
   },
   statusWaitText: {
     color: '#b45309',
+  },
+  statusOverdueText: {
+    color: '#b91c1c',
   },
 
   // ─── Practice Tools Grid ──────────────────────────────────────────────────
