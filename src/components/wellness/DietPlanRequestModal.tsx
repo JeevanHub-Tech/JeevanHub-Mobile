@@ -3,8 +3,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
-  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -12,21 +10,20 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import {
   Calendar,
   CheckCircle2,
-  ExternalLink,
-  ImagePlus,
-  QrCode,
+  CreditCard,
   Salad,
   Stethoscope,
-  Trash2,
-  UploadCloud,
   X,
 } from 'lucide-react-native';
 import { patientApi } from '../../api/patient';
+import { BACKEND_URL } from '../../config';
 import { Colors } from '../../constants/theme';
+import { useAuthStore } from '../../store/authStore';
 import type { Appointment } from '../../types/patient';
 import {
   getBookingDietFee,
@@ -34,12 +31,6 @@ import {
   getBookingDoctorName,
   isBookingAccepted,
 } from '../../utils/wellnessHelpers';
-
-interface SelectedProofFile {
-  uri: string;
-  name: string;
-  type: string;
-}
 
 interface DietPlanRequestModalProps {
   visible: boolean;
@@ -69,18 +60,12 @@ export function DietPlanRequestModal({
     );
   }, [singleBooking, bookings]);
 
+  const { user } = useAuthStore();
   const [selectedId, setSelectedId] = useState<string>('');
-  const [showUpiSection, setShowUpiSection] = useState(false);
-  const [proofFiles, setProofFiles] = useState<SelectedProofFile[]>([]);
-  const [submittingDirect, setSubmittingDirect] = useState(false);
-  const [uploadingProof, setUploadingProof] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   useEffect(() => {
-    if (!visible) {
-      setShowUpiSection(false);
-      setProofFiles((prev) => (prev.length === 0 ? prev : []));
-      return;
-    }
+    if (!visible) return;
     if (singleBooking?._id) {
       setSelectedId(singleBooking._id);
     } else if (eligibleBookings.length > 0) {
@@ -100,119 +85,80 @@ export function DietPlanRequestModal({
 
   const fee = getBookingDietFee(activeBooking);
   const doctorName = activeBooking ? getBookingDoctorName(activeBooking) : '';
-  const docObj =
-    activeBooking && typeof activeBooking.doctorId === 'object'
-      ? activeBooking.doctorId
-      : null;
-  const upiId =
-    docObj?.upiId || activeBooking?.doctorUpiId || 'payments@jeevanhub';
 
-  const upiUrl = activeBooking
-    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-        doctorName
-      )}&am=${fee}&cu=INR&tn=${encodeURIComponent(
-        `DietPlan-${activeBooking._id}`
-      )}`
-    : '';
-
-  const qrUrl = upiUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-        upiUrl
-      )}`
-    : '';
-
-  const handleOpenUpiApp = async () => {
-    if (!upiUrl) return;
+  const handleCashfreePayAndRequest = async () => {
+    if (!activeBooking || paying) return;
+    setPaying(true);
     try {
-      const supported = await Linking.canOpenURL(upiUrl);
-      if (supported) {
-        await Linking.openURL(upiUrl);
-      } else {
-        Alert.alert(
-          'UPI App Not Found',
-          `No UPI app handler detected. You can scan the QR code or pay directly to UPI ID: ${upiId}`
-        );
+      const fullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
+      const cfOrder = await patientApi.createCashfreeOrder({
+        amount: Number(fee),
+        customerName: fullName || undefined,
+        customerEmail: user?.email || undefined,
+        customerPhone: user?.phone || undefined,
+      });
+
+      if (!cfOrder?.payment_session_id || !cfOrder?.order_id) {
+        throw new Error('Could not initialize Cashfree payment order.');
       }
-    } catch {
-      Alert.alert('Unable to Open UPI', `Please scan the QR code or pay to ${upiId}.`);
-    }
-  };
 
-  const handlePickScreenshots = async () => {
-    if (proofFiles.length >= 5) return;
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert(
-        'Permission Required',
-        'Please allow photo library access to attach your UPI payment screenshot.'
+      const redirectUri = Linking.createURL('cashfree-callback');
+      const qs = new URLSearchParams({
+        paymentSessionId: cfOrder.payment_session_id,
+        orderId: cfOrder.order_id,
+        cfOrderId: cfOrder.cf_order_id ? String(cfOrder.cf_order_id) : '',
+        redirectUri,
+      }).toString();
+
+      const checkoutUrl = `${BACKEND_URL}/api/payment/mobile-checkout?${qs}`;
+      const authResult = await WebBrowser.openAuthSessionAsync(
+        checkoutUrl,
+        redirectUri
       );
-      return;
-    }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      selectionLimit: 5 - proofFiles.length,
-      quality: 0.85,
-    });
+      if (authResult.type !== 'success' || !authResult.url) {
+        Alert.alert('Payment Cancelled', 'Payment window was closed before completion.');
+        return;
+      }
 
-    if (result.canceled || !result.assets?.length) return;
+      const parsed = Linking.parse(authResult.url);
+      const q = parsed.queryParams || {};
+      const status = String(q.status || '');
+      if (status !== 'success') {
+        const msg = q.error
+          ? String(q.error)
+          : status === 'cancelled'
+            ? 'Payment was cancelled.'
+            : 'Payment did not complete.';
+        Alert.alert('Payment Not Completed', msg);
+        return;
+      }
 
-    const picked: SelectedProofFile[] = result.assets.map((asset, idx) => ({
-      uri: asset.uri,
-      name: asset.fileName || `payment-proof-${Date.now()}-${idx}.jpg`,
-      type: asset.mimeType || 'image/jpeg',
-    }));
-    setProofFiles((prev) => [...prev, ...picked].slice(0, 5));
-  };
+      const verifyRes = await patientApi.verifyCashfreePayment(cfOrder.order_id);
+      if (!verifyRes?.verified) {
+        throw new Error(verifyRes?.message || 'Payment could not be verified.');
+      }
 
-  const handleUploadProof = async () => {
-    if (!activeBooking) return;
-    if (proofFiles.length === 0) {
-      Alert.alert(
-        'Screenshot Required',
-        'Please attach at least one payment screenshot before submitting.'
-      );
-      return;
-    }
+      await patientApi.requestDietPlanPostBooking(activeBooking._id, {
+        cashfreeOrderId: cfOrder.order_id,
+        cashfreePaymentId: cfOrder.cf_order_id
+          ? String(cfOrder.cf_order_id)
+          : cfOrder.order_id,
+      });
 
-    setUploadingProof(true);
-    try {
-      await patientApi.uploadDietPlanPaymentProof(activeBooking._id, proofFiles);
-      Alert.alert(
-        'Request Sent',
-        `Payment proof uploaded! ${doctorName} has been notified to customize your 7-day Ayurvedic diet & yoga plan.`
-      );
-      onSuccess?.();
-      onClose();
-    } catch (err: any) {
-      Alert.alert(
-        'Upload Failed',
-        err?.message || 'Could not upload payment proof right now.'
-      );
-    } finally {
-      setUploadingProof(false);
-    }
-  };
-
-  const handleDirectRequest = async () => {
-    if (!activeBooking) return;
-    setSubmittingDirect(true);
-    try {
-      await patientApi.requestDietPlanPostBooking(activeBooking._id);
       Alert.alert(
         'Diet Plan Requested',
-        `Your personalized 7-day diet & yoga plan request has been sent to ${doctorName}.`
+        `Payment successful! Your Personalized Diet Plan request has been sent to ${doctorName}.`
       );
       onSuccess?.();
       onClose();
     } catch (err: any) {
       Alert.alert(
-        'Request Failed',
-        err?.message || 'Unable to submit diet plan request.'
+        'Payment Failed',
+        err?.message || 'Could not complete Cashfree payment right now.'
       );
     } finally {
-      setSubmittingDirect(false);
+      setPaying(false);
     }
   };
 
@@ -335,138 +281,32 @@ export function DietPlanRequestModal({
                   <View style={styles.alreadyRequestedBox}>
                     <CheckCircle2 size={18} color={Colors.success} />
                     <Text style={styles.alreadyRequestedText}>
-                      A personalized plan request is already pending for this appointment. You can upload another payment screenshot below if needed.
+                      A personalized plan request is already pending for this appointment.
                     </Text>
                   </View>
-                ) : null}
-
-                {!showUpiSection ? (
+                ) : (
                   <View style={styles.actionsCol}>
                     <Text style={styles.helperNote}>
                       Your doctor will review your Prakriti Dosha, health conditions, and food habits to tailor meals, recipes, cooking notes, and yoga videos.
                     </Text>
 
                     <TouchableOpacity
-                      style={styles.primaryBtn}
-                      onPress={() => setShowUpiSection(true)}
+                      style={[styles.primaryBtn, paying && styles.disabledBtn]}
+                      onPress={handleCashfreePayAndRequest}
+                      disabled={paying}
                       activeOpacity={0.85}
                     >
-                      <QrCode size={17} color="#ffffff" />
-                      <Text style={styles.primaryBtnText}>
-                        Pay ₹{fee} via UPI & Upload Proof
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.secondaryBtn}
-                      onPress={handleDirectRequest}
-                      disabled={submittingDirect}
-                      activeOpacity={0.85}
-                    >
-                      {submittingDirect ? (
-                        <ActivityIndicator size="small" color={Colors.oliveDeep} />
+                      {paying ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
                       ) : (
-                        <CheckCircle2 size={16} color={Colors.oliveDeep} />
+                        <CreditCard size={17} color="#ffffff" />
                       )}
-                      <Text style={styles.secondaryBtnText}>
-                        {submittingDirect
-                          ? 'Sending Request...'
-                          : `Confirm Direct Request (₹${fee})`}
+                      <Text style={styles.primaryBtnText}>
+                        {paying
+                          ? 'Processing Payment...'
+                          : `Pay ₹${fee} via Cashfree & Request Plan`}
                       </Text>
                     </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View style={styles.upiBox}>
-                    <Text style={styles.upiHeading}>
-                      Scan QR or Pay via Any UPI App
-                    </Text>
-                    {qrUrl ? (
-                      <View style={styles.qrFrame}>
-                        <Image
-                          source={{ uri: qrUrl }}
-                          style={styles.qrImg}
-                          resizeMode="contain"
-                        />
-                      </View>
-                    ) : null}
-                    <Text style={styles.upiIdText}>
-                      UPI ID: <Text style={{ fontWeight: '800' }}>{upiId}</Text>
-                    </Text>
-
-                    <TouchableOpacity
-                      style={styles.openUpiBtn}
-                      onPress={handleOpenUpiApp}
-                    >
-                      <ExternalLink size={15} color={Colors.oliveDeep} />
-                      <Text style={styles.openUpiBtnText}>
-                        Open UPI App to Pay ₹{fee}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {/* Screenshot Picker */}
-                    <View style={styles.proofSection}>
-                      <Text style={styles.proofTitle}>
-                        Upload Payment Screenshot (Max 5)
-                      </Text>
-                      <View style={styles.proofGrid}>
-                        {proofFiles.map((file, idx) => (
-                          <View key={idx} style={styles.proofThumbWrap}>
-                            <Image
-                              source={{ uri: file.uri }}
-                              style={styles.proofThumb}
-                            />
-                            <TouchableOpacity
-                              style={styles.removeProofBtn}
-                              onPress={() =>
-                                setProofFiles((prev) =>
-                                  prev.filter((_, i) => i !== idx)
-                                )
-                              }
-                            >
-                              <Trash2 size={11} color="#ffffff" />
-                            </TouchableOpacity>
-                          </View>
-                        ))}
-                        {proofFiles.length < 5 ? (
-                          <TouchableOpacity
-                            style={styles.addProofBtn}
-                            onPress={handlePickScreenshots}
-                          >
-                            <ImagePlus size={20} color={Colors.oliveAction} />
-                            <Text style={styles.addProofText}>Add</Text>
-                          </TouchableOpacity>
-                        ) : null}
-                      </View>
-                    </View>
-
-                    <View style={styles.upiFooterRow}>
-                      <TouchableOpacity
-                        style={styles.backBtn}
-                        onPress={() => setShowUpiSection(false)}
-                        disabled={uploadingProof}
-                      >
-                        <Text style={styles.backBtnText}>Back</Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[
-                          styles.submitProofBtn,
-                          (uploadingProof || proofFiles.length === 0) &&
-                            styles.disabledBtn,
-                        ]}
-                        onPress={handleUploadProof}
-                        disabled={uploadingProof || proofFiles.length === 0}
-                      >
-                        {uploadingProof ? (
-                          <ActivityIndicator size="small" color="#ffffff" />
-                        ) : (
-                          <UploadCloud size={15} color="#ffffff" />
-                        )}
-                        <Text style={styles.submitProofText}>
-                          {uploadingProof ? 'Uploading...' : 'Submit Proof'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
                   </View>
                 )}
               </>

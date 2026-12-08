@@ -2,19 +2,27 @@
 import { BACKEND_URL } from '../config';
 import type { MedicineItem, MedicineRetailerInfo } from '../types/patient';
 
+export const FALLBACK_MEDICINE_IMAGE =
+  'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?q=80&w=1169&auto=format&fit=crop';
+
 export function resolveMedicineImageUrl(imgPath?: string | null): string | null {
   if (!imgPath) return null;
   const trimmed = imgPath.trim();
   if (!trimmed) return null;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(trimmed)) {
+    const rest = trimmed.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i, '');
+    const clean = rest.startsWith('/') ? rest : `/${rest}`;
+    return `${BACKEND_URL}${clean}`;
+  }
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   const clean = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${BACKEND_URL}${clean}`;
 }
 
 export function getMedicineThumbUrl(medicine?: Partial<MedicineItem> | null): string | null {
-  if (!medicine) return null;
+  if (!medicine) return FALLBACK_MEDICINE_IMAGE;
   const first = (medicine.images || []).filter(Boolean)[0] || medicine.image;
-  return resolveMedicineImageUrl(first);
+  return resolveMedicineImageUrl(first) || FALLBACK_MEDICINE_IMAGE;
 }
 
 export function getRetailerDisplayName(

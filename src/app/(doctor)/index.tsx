@@ -29,6 +29,7 @@ import {
   FileEdit,
   History,
   Landmark,
+  LogOut,
   MessageSquareQuote,
   ShieldAlert,
   ShieldCheck,
@@ -57,7 +58,7 @@ import {
 
 export default function DoctorHomeScreen() {
   const router = useRouter();
-  const { user, updateUser } = useAuthStore();
+  const { user, logout, updateUser } = useAuthStore();
   const doctorName = user ? `Dr. ${user.firstName} ${user.lastName || ''}`.trim() : 'Doctor';
 
   const [bookings, setBookings] = useState<DoctorAppointment[]>([]);
@@ -242,14 +243,25 @@ export default function DoctorHomeScreen() {
             </View>
           </View>
 
-          <TouchableOpacity
-            onPress={() => router.push('/notifications' as any)}
-            style={styles.notifBtn}
-            activeOpacity={0.7}
-          >
-            <Bell size={20} color={Colors.oliveDeep} />
-            <View style={styles.notifDot} />
-          </TouchableOpacity>
+          <View style={styles.topBarActions}>
+            <TouchableOpacity
+              onPress={() => router.push('/notifications' as any)}
+              style={styles.notifBtn}
+              activeOpacity={0.7}
+            >
+              <Bell size={20} color={Colors.oliveDeep} />
+              <View style={styles.notifDot} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={logout}
+              style={styles.notifBtn}
+              activeOpacity={0.7}
+              accessibilityLabel="Sign out"
+            >
+              <LogOut size={18} color={Colors.oliveDeep} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* ─── CLINICAL ONBOARDING & VISIBILITY STEPPER ─────────────────────── */}
@@ -699,6 +711,11 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: Colors.oliveDeep,
+  },
+  topBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   notifBtn: {
     width: 42,
