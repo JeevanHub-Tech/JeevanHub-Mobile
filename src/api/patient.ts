@@ -40,16 +40,15 @@ export const patientApi = {
 
   async getDoctors(): Promise<DoctorProfile[]> {
     try {
-      const response = await apiClient.get<any>('/api/doctors/allDoctors');
-      // Backend may return array or { doctors: [...] }
+      const response = await apiClient.get<any>('/api/doctors/publicDoctors');
       const data = response.data;
       if (Array.isArray(data)) return data;
       if (data && Array.isArray(data.doctors)) return data.doctors;
       if (data && Array.isArray(data.data)) return data.data;
       return [];
     } catch (err) {
-      console.warn('Fallback to publicDoctors');
-      const fallback = await apiClient.get<any>('/api/doctors/publicDoctors');
+      console.warn('Fallback to allDoctors');
+      const fallback = await apiClient.get<any>('/api/doctors/allDoctors');
       const data = fallback.data;
       if (Array.isArray(data)) return data;
       if (data && Array.isArray(data.doctors)) return data.doctors;
@@ -320,9 +319,10 @@ export const patientApi = {
     return response.data;
   },
 
-  async uploadDietPlanPaymentProof(
+  async uploadBookingPaymentProof(
     bookingId: string,
-    files: Array<{ uri: string; name: string; type: string }>
+    files: Array<{ uri: string; name: string; type: string }>,
+    options?: { dietPlanRequested?: boolean }
   ): Promise<any> {
     const formData = new FormData();
     files.forEach((file) => {
@@ -332,7 +332,9 @@ export const patientApi = {
         type: file.type,
       } as any);
     });
-    formData.append('dietPlanRequested', 'true');
+    if (options?.dietPlanRequested) {
+      formData.append('dietPlanRequested', 'true');
+    }
 
     const response = await apiClient.post(`/api/bookings/${bookingId}/payment`, formData, {
       headers: {
@@ -341,6 +343,15 @@ export const patientApi = {
       timeout: 30000,
     });
     return response.data;
+  },
+
+  async uploadDietPlanPaymentProof(
+    bookingId: string,
+    files: Array<{ uri: string; name: string; type: string }>
+  ): Promise<any> {
+    return this.uploadBookingPaymentProof(bookingId, files, {
+      dietPlanRequested: true,
+    });
   },
 
   // ─── Medical Vault / Records ─────────────────────────────────────────────────

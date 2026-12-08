@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
@@ -14,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import {
@@ -22,10 +24,15 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
+  ExternalLink,
   FileText,
+  ImagePlus,
   MapPin,
+  QrCode,
   Salad,
   ShieldCheck,
+  Trash2,
   User,
   Video,
 } from 'lucide-react-native';
@@ -85,6 +92,9 @@ export default function BookAppointmentScreen() {
   const [consultationType, setConsultationType] = useState<'Online' | 'In-Person'>('Online');
   const [includeDietPlan, setIncludeDietPlan] = useState(false);
   const [symptoms, setSymptoms] = useState('');
+  const [slotUpiId, setSlotUpiId] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<'cashfree' | 'manual_upi'>('cashfree');
+  const [proofFiles, setProofFiles] = useState<Array<{ uri: string; name: string; type: string }>>([]);
 
   // Generate next 7 days
   useEffect(() => {
@@ -134,6 +144,7 @@ export default function BookAppointmentScreen() {
         if (!active) return;
         const list = Array.isArray(res?.slots) ? res.slots : [];
         setAvailableSlots(list);
+        if (res?.upiId) setSlotUpiId(res.upiId);
         const firstOpen = list.find(
           (s) =>
             (s.remainingCapacity === undefined || s.remainingCapacity > 0) &&
@@ -171,6 +182,68 @@ export default function BookAppointmentScreen() {
   const dietPlanFee =
     doctor?.dietPlanFee !== undefined ? Number(doctor.dietPlanFee) : 299;
   const totalPayable = baseSlotFee + (includeDietPlan ? dietPlanFee : 0);
+  const doctorUpiId =
+    slotUpiId ||
+    (selectedSlotObj as any)?.upiId ||
+    (doctor as any)?.upiId ||
+    'payments@jeevanhub';
+  const doctorDisplayName = doctor
+    ? `Dr. ${doctor.firstName || ''} ${doctor.lastName || ''}`.trim()
+    : 'Doctor';
+  const upiUrl =
+    totalPayable > 0
+      ? `upi://pay?pa=${encodeURIComponent(doctorUpiId)}&pn=${encodeURIComponent(
+          doctorDisplayName
+        )}&am=${totalPayable}&cu=INR&tn=${encodeURIComponent('JeevanHub Consultation')}`
+      : '';
+  const qrUrl = upiUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiUrl)}`
+    : '';
+
+  const handleOpenUpiApp = async () => {
+    if (!upiUrl) return;
+    try {
+      const supported = await Linking.canOpenURL(upiUrl);
+      if (supported) {
+        await Linking.openURL(upiUrl);
+      } else {
+        Alert.alert(
+          'UPI App Not Found',
+          `No UPI app handler detected. Scan the QR code or pay to UPI ID: ${doctorUpiId}`
+        );
+      }
+    } catch {
+      Alert.alert('Unable to Open UPI', `Please scan the QR code or pay to ${doctorUpiId}.`);
+    }
+  };
+
+  const handlePickScreenshots = async () => {
+    if (proofFiles.length >= 5) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        'Permission Required',
+        'Please allow photo library access to attach your UPI payment screenshot.'
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: 5 - proofFiles.length,
+      quality: 0.85,
+    });
+
+    if (result.canceled || !result.assets?.length) return;
+
+    const picked = result.assets.map((asset, idx) => ({
+      uri: asset.uri,
+      name: asset.fileName || `payment-proof-${Date.now()}-${idx}.jpg`,
+      type: asset.mimeType || 'image/jpeg',
+    }));
+    setProofFiles((prev) => [...prev, ...picked].slice(0, 5));
+  };
 
   const handleConfirmBooking = async () => {
     if (!doctor || !user?.id) {
@@ -194,11 +267,56 @@ export default function BookAppointmentScreen() {
       return;
     }
 
+    if (totalPayable > 0 && paymentMethod === 'manual_upi' && proofFiles.length === 0) {
+      Alert.alert(
+        'Payment Screenshot Required',
+        'Please pay via UPI and upload at least one payment screenshot before confirming.'
+      );
+      return;
+    }
+
     setBookingLoading(true);
     try {
       const doctorRawName = `${doctor.firstName || ''} ${doctor.lastName || ''}`.trim();
       const doctorName = `Dr. ${doctorRawName}`.trim();
       const patientName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Patient';
+
+      if (totalPayable > 0 && paymentMethod === 'manual_upi') {
+        const createdBooking = await patientApi.createBooking({
+          doctorId: doctor._id,
+          doctorName: doctorRawName || doctorName,
+          doctorEmail: doctor.email,
+          slotId: selectedSlotObj._id,
+          dateOfAppointment: selectedDate,
+          patientId: user.id,
+          email: user.email,
+          patientEmail: user.email,
+          patientName,
+          patientGender: user.gender || 'Other',
+          patientAge: user.age,
+          patientIllness: symptoms.trim() || 'General Ayurvedic consultation',
+          meetLink: 'no',
+          amountPaid: totalPayable,
+          dietPlanRequested: includeDietPlan,
+          dietPlanFee: includeDietPlan ? dietPlanFee : 0,
+        });
+
+        await patientApi.uploadBookingPaymentProof(createdBooking._id, proofFiles, {
+          dietPlanRequested: includeDietPlan,
+        });
+
+        Alert.alert(
+          'Booking Submitted!',
+          `Your payment proof has been uploaded for ${selectedDate} at ${selectedSlotObj.startTime}. ${doctorName} will verify and confirm your consultation shortly.`,
+          [
+            {
+              text: 'View Bookings',
+              onPress: () => router.replace('/(patient)/appointments' as any),
+            },
+          ]
+        );
+        return;
+      }
 
       let cashfreeOrderId = '';
       let cashfreePaymentId = '';
@@ -558,11 +676,118 @@ export default function BookAppointmentScreen() {
             </View>
           </View>
 
+          {totalPayable > 0 ? (
+            <View style={styles.paymentMethodCard}>
+              <Text style={styles.paymentMethodTitle}>Payment Method</Text>
+              <View style={styles.paymentMethodRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.paymentMethodOption,
+                    paymentMethod === 'cashfree' && styles.paymentMethodOptionActive,
+                  ]}
+                  onPress={() => setPaymentMethod('cashfree')}
+                  activeOpacity={0.8}
+                >
+                  <CreditCard
+                    size={16}
+                    color={paymentMethod === 'cashfree' ? Colors.cream : Colors.oliveDeep}
+                  />
+                  <Text
+                    style={[
+                      styles.paymentMethodText,
+                      paymentMethod === 'cashfree' && styles.paymentMethodTextActive,
+                    ]}
+                  >
+                    Cashfree Online
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.paymentMethodOption,
+                    paymentMethod === 'manual_upi' && styles.paymentMethodOptionActive,
+                  ]}
+                  onPress={() => setPaymentMethod('manual_upi')}
+                  activeOpacity={0.8}
+                >
+                  <QrCode
+                    size={16}
+                    color={paymentMethod === 'manual_upi' ? Colors.cream : Colors.oliveDeep}
+                  />
+                  <Text
+                    style={[
+                      styles.paymentMethodText,
+                      paymentMethod === 'manual_upi' && styles.paymentMethodTextActive,
+                    ]}
+                  >
+                    UPI & Proof
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {paymentMethod === 'manual_upi' ? (
+                <View style={styles.upiBox}>
+                  <Text style={styles.upiSubtitle}>
+                    Pay ₹{totalPayable} via UPI and upload your payment screenshot for doctor verification.
+                  </Text>
+                  {qrUrl ? (
+                    <View style={styles.qrFrame}>
+                      <Image source={{ uri: qrUrl }} style={styles.qrImg} resizeMode="contain" />
+                    </View>
+                  ) : null}
+                  <Text style={styles.upiIdLabel}>
+                    UPI ID: <Text style={styles.upiIdValue}>{doctorUpiId}</Text>
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.openUpiBtn}
+                    onPress={handleOpenUpiApp}
+                    activeOpacity={0.8}
+                  >
+                    <ExternalLink size={14} color={Colors.oliveDeep} />
+                    <Text style={styles.openUpiText}>Open UPI App to Pay ₹{totalPayable}</Text>
+                  </TouchableOpacity>
+
+                  <Text style={styles.proofLabel}>
+                    Upload Payment Screenshot (Max 5)
+                  </Text>
+                  <View style={styles.proofGrid}>
+                    {proofFiles.map((file, idx) => (
+                      <View key={idx} style={styles.proofThumbWrap}>
+                        <Image source={{ uri: file.uri }} style={styles.proofThumb} />
+                        <TouchableOpacity
+                          style={styles.removeProofBtn}
+                          onPress={() =>
+                            setProofFiles((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          <Trash2 size={11} color="#ffffff" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                    {proofFiles.length < 5 ? (
+                      <TouchableOpacity
+                        style={styles.addProofBtn}
+                        onPress={handlePickScreenshots}
+                        activeOpacity={0.8}
+                      >
+                        <ImagePlus size={20} color={Colors.oliveAction} />
+                        <Text style={styles.addProofText}>Add</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           {/* Submit Button */}
           <Button
             title={
               totalPayable > 0
-                ? `Book & Pay ₹${totalPayable} (Cashfree)`
+                ? paymentMethod === 'manual_upi'
+                  ? `Upload Proof & Book (₹${totalPayable})`
+                  : `Book & Pay ₹${totalPayable} (Cashfree)`
                 : 'Confirm Free Booking'
             }
             onPress={handleConfirmBooking}
@@ -903,5 +1128,151 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 13,
     color: Colors.inkMuted,
+  },
+  paymentMethodCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 18,
+    gap: 12,
+  },
+  paymentMethodTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.inkStrong,
+  },
+  paymentMethodRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  paymentMethodOption: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: Colors.sagePale,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  paymentMethodOptionActive: {
+    backgroundColor: Colors.oliveAction,
+    borderColor: Colors.oliveAction,
+  },
+  paymentMethodText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
+  },
+  paymentMethodTextActive: {
+    color: Colors.cream,
+  },
+  upiBox: {
+    backgroundColor: Colors.creamTint,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    gap: 10,
+  },
+  upiSubtitle: {
+    fontSize: 12,
+    color: Colors.inkMuted,
+    textAlign: 'center',
+    lineHeight: 17,
+  },
+  qrFrame: {
+    backgroundColor: '#ffffff',
+    padding: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  qrImg: {
+    width: 150,
+    height: 150,
+  },
+  upiIdLabel: {
+    fontSize: 12,
+    color: Colors.inkMuted,
+  },
+  upiIdValue: {
+    fontWeight: '800',
+    color: Colors.inkStrong,
+  },
+  openUpiBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.sagePale,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  openUpiText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
+  },
+  proofLabel: {
+    alignSelf: 'flex-start',
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.inkStrong,
+    marginTop: 4,
+  },
+  proofGrid: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  proofThumbWrap: {
+    position: 'relative',
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  proofThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  removeProofBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addProofBtn: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: Colors.oliveAction,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  addProofText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.oliveAction,
   },
 });

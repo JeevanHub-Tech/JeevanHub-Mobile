@@ -81,8 +81,11 @@ export default function DoctorDetailScreen() {
 
   const doctorName = `Dr. ${doctor.firstName} ${doctor.lastName || ''}`.trim();
   const fee = doctor.price || 500;
-  const rating = doctor.rating || 4.9;
-  const reviewCount = doctor.reviewCount || 34;
+  const rating =
+    typeof doctor.rating === 'number' && doctor.rating > 0
+      ? doctor.rating.toFixed(1)
+      : 'New';
+  const reviewCount = doctor.reviewCount ?? 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>

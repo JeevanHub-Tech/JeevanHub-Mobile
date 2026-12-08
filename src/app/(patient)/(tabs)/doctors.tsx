@@ -152,7 +152,10 @@ export default function DoctorsScreen() {
     const doctorName = `Dr. ${item.firstName} ${item.lastName || ''}`.trim();
     const fee = item.price || 500;
     const experience = item.experience ? `${item.experience} yrs exp` : 'Experienced';
-    const rating = item.rating || 4.9;
+    const rating =
+      typeof item.rating === 'number' && item.rating > 0
+        ? item.rating.toFixed(1)
+        : 'New';
     const aiMatch = aiRanking?.[item._id];
 
     return (

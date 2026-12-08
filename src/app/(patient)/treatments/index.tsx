@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
+  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -42,6 +43,25 @@ import {
   TreatmentIconName,
   TreatmentLanguage,
 } from '../../../data/treatments';
+
+const TREATMENT_IMAGES: Record<string, any> = {
+  'Digestive Health': require('../../../../assets/treatments/digestive-health.png'),
+  'Respiratory Health': require('../../../../assets/treatments/respiratory-health.jpg'),
+  'Skin Care': require('../../../../assets/treatments/skin-care.jpg'),
+  'Joint and Bone Health': require('../../../../assets/treatments/joint-bone-health.jpg'),
+  'Cardiovascular Health': require('../../../../assets/treatments/cardiovascular-health.jpg'),
+  'Mental Health and Wellness': require('../../../../assets/treatments/mental-health.jpg'),
+  'Metabolic and Endocrine Health': require('../../../../assets/treatments/metabolic-endocrine.jpg'),
+  'Immune Support': require('../../../../assets/treatments/immune-support.jpg'),
+  "Women's Health": require('../../../../assets/treatments/womens-health.jpg'),
+  "Men's Health": require('../../../../assets/treatments/mens-health.png'),
+  'Liver and Kidney Health': require('../../../../assets/treatments/liver-kidney.jpg'),
+  'Eye Health': require('../../../../assets/treatments/eye-health.jpg'),
+  'Oral Health': require('../../../../assets/treatments/oral-health.jpg'),
+  'General Wellness': require('../../../../assets/treatments/general-wellness.jpg'),
+  Infections: require('../../../../assets/treatments/infections.jpg'),
+  'Pain Management': require('../../../../assets/treatments/pain-management.jpg'),
+};
 
 function renderCategoryIcon(icon: TreatmentIconName, color: string, size = 24) {
   switch (icon) {
@@ -117,6 +137,7 @@ export default function TreatmentsDirectoryScreen() {
     const detail = getTreatmentData(item.key, lang);
     const concernCount = detail?.concerns.length || 0;
     const previewConcern = detail?.concerns[0]?.title || '';
+    const imageSource = TREATMENT_IMAGES[item.key];
 
     return (
       <TouchableOpacity
@@ -124,30 +145,45 @@ export default function TreatmentsDirectoryScreen() {
         activeOpacity={0.84}
         onPress={() => openCategory(item.key)}
       >
-        <View style={styles.cardTopRow}>
-          <View style={[styles.iconBox, { backgroundColor: item.tint }]}>
-            {renderCategoryIcon(item.icon, item.accent, 22)}
+        {imageSource ? (
+          <View style={styles.cardImageWrap}>
+            <Image source={imageSource} style={styles.cardImage} resizeMode="cover" />
+            <View style={styles.cardImageOverlay} />
+            <View style={[styles.iconBadgeOnImg, { backgroundColor: item.tint }]}>
+              {renderCategoryIcon(item.icon, item.accent, 16)}
+            </View>
+            <View style={styles.arrowChipOnImg}>
+              <ArrowRight size={13} color={Colors.oliveDeep} />
+            </View>
           </View>
-          <View style={styles.arrowChip}>
-            <ArrowRight size={14} color={Colors.oliveDeep} />
+        ) : (
+          <View style={styles.cardTopRow}>
+            <View style={[styles.iconBox, { backgroundColor: item.tint }]}>
+              {renderCategoryIcon(item.icon, item.accent, 22)}
+            </View>
+            <View style={styles.arrowChip}>
+              <ArrowRight size={14} color={Colors.oliveDeep} />
+            </View>
           </View>
-        </View>
+        )}
 
-        <Text style={styles.cardTitle} numberOfLines={2}>
-          {displayName}
-        </Text>
-
-        {previewConcern ? (
-          <Text style={styles.cardPreview} numberOfLines={2}>
-            {previewConcern}
+        <View style={styles.cardBody}>
+          <Text style={styles.cardTitle} numberOfLines={2}>
+            {displayName}
           </Text>
-        ) : null}
 
-        <View style={styles.cardFooter}>
-          <View style={[styles.countPill, { backgroundColor: item.tint }]}>
-            <Text style={[styles.countText, { color: item.accent }]}>
-              {concernCount} {lang === 'hi' ? 'उपचार विषय' : 'concerns'}
+          {previewConcern ? (
+            <Text style={styles.cardPreview} numberOfLines={2}>
+              {previewConcern}
             </Text>
+          ) : null}
+
+          <View style={styles.cardFooter}>
+            <View style={[styles.countPill, { backgroundColor: item.tint }]}>
+              <Text style={[styles.countText, { color: item.accent }]}>
+                {concernCount} {lang === 'hi' ? 'उपचार विषय' : 'concerns'}
+              </Text>
+            </View>
           </View>
         </View>
       </TouchableOpacity>
@@ -369,16 +405,61 @@ const styles = StyleSheet.create({
     width: '48.3%',
     backgroundColor: Colors.surface,
     borderRadius: 18,
-    padding: 14,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
     ...Shadows.card,
+  },
+  cardImageWrap: {
+    position: 'relative',
+    width: '100%',
+    height: 112,
+    backgroundColor: Colors.sagePale,
+  },
+  cardImage: {
+    width: '100%',
+    height: '100%',
+  },
+  cardImageOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(0,0,0,0.14)',
+  },
+  iconBadgeOnImg: {
+    position: 'absolute',
+    bottom: 8,
+    left: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrowChipOnImg: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardBody: {
+    padding: 12,
+    flex: 1,
   },
   cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingTop: 14,
   },
   iconBox: {
     width: 44,
