@@ -61,6 +61,14 @@ export default function AppointmentsScreen() {
   const [disputeBooking, setDisputeBooking] = useState<Appointment | null>(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
+  const [expandedRxIds, setExpandedRxIds] = useState<Record<string, boolean>>({});
+  const [expandedReviewIds, setExpandedReviewIds] = useState<Record<string, boolean>>({});
+
+  const toggleRx = (id: string) =>
+    setExpandedRxIds((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const toggleReview = (id: string) =>
+    setExpandedReviewIds((prev) => ({ ...prev, [id]: !prev[id] }));
 
   const fetchBookings = async () => {
     if (!user?.id) return;
@@ -156,6 +164,11 @@ export default function AppointmentsScreen() {
       (s) => s.published !== false
     );
     const hasPrescription = Boolean(item.diagnosis?.trim()) || publishedSupplements.length > 0;
+    const isRxExpanded = Boolean(expandedRxIds[item._id]);
+    const isReviewExpanded = Boolean(expandedReviewIds[item._id]);
+    const REVIEW_PREVIEW_LIMIT = 120;
+    const reviewText = item.review?.trim() || '';
+    const isLongReview = reviewText.length > REVIEW_PREVIEW_LIMIT;
     const dietFee = getBookingDietFee(item);
 
     return (
@@ -227,18 +240,13 @@ export default function AppointmentsScreen() {
           <View style={styles.wellnessPillsRow}>
             {hasPrescription ? (
               <TouchableOpacity
-                style={styles.rxPill}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(patient)/prescription-wellness',
-                    params: { tab: 'medicines' },
-                  } as any)
-                }
+                style={[styles.rxPill, isRxExpanded && styles.rxPillActive]}
+                onPress={() => toggleRx(item._id)}
                 activeOpacity={0.8}
               >
                 <Pill size={13} color={Colors.oliveDeep} />
                 <Text style={styles.rxPillText}>
-                  Rx ({publishedSupplements.length} Meds)
+                  Rx ({publishedSupplements.length} Meds) {isRxExpanded ? '▲' : '▼'}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -288,6 +296,34 @@ export default function AppointmentsScreen() {
           </View>
         ) : null}
 
+        {/* Inline Expanded Prescribed Medicines Box */}
+        {accepted && hasPrescription && isRxExpanded ? (
+          <View style={styles.rxExpandedBox}>
+            <Text style={styles.rxExpandedTitle}>Prescribed Medicines</Text>
+            {item.diagnosis?.trim() ? (
+              <Text style={styles.rxDiagnosisText}>
+                Diagnosis: {item.diagnosis.trim()}
+              </Text>
+            ) : null}
+            {publishedSupplements.length > 0 ? (
+              <View style={styles.rxMedsList}>
+                {publishedSupplements.map((med, idx) => (
+                  <View key={med._id || `${med.medicineName}-${idx}`} style={styles.rxMedItem}>
+                    <Text style={styles.rxMedName}>
+                      • {med.medicineName || 'Prescribed Medicine'}
+                    </Text>
+                    {med.dosage || med.instructions ? (
+                      <Text style={styles.rxMedMeta}>
+                        {[med.dosage, med.instructions].filter(Boolean).join(' · ')}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Existing Rating & Review */}
         {item.rating && item.rating > 0 ? (
           <View style={styles.reviewBox}>
@@ -302,7 +338,26 @@ export default function AppointmentsScreen() {
               ))}
               <Text style={styles.reviewRatingLabel}>You rated {item.rating}/5</Text>
             </View>
-            {item.review ? <Text style={styles.reviewQuote}>“{item.review}”</Text> : null}
+            {reviewText ? (
+              <View>
+                <Text style={styles.reviewQuote}>
+                  “{isLongReview && !isReviewExpanded
+                    ? `${reviewText.slice(0, REVIEW_PREVIEW_LIMIT).trimEnd()}...`
+                    : reviewText}”
+                </Text>
+                {isLongReview ? (
+                  <TouchableOpacity
+                    onPress={() => toggleReview(item._id)}
+                    activeOpacity={0.75}
+                    style={styles.readMoreBtn}
+                  >
+                    <Text style={styles.readMoreText}>
+                      {isReviewExpanded ? 'Show less' : 'Read more'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -743,6 +798,60 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: Colors.oliveDeep,
+  },
+  rxPillActive: {
+    backgroundColor: Colors.creamTint,
+    borderColor: Colors.oliveAction,
+  },
+  rxExpandedBox: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    marginBottom: 12,
+    gap: 6,
+  },
+  rxExpandedTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.oliveDeep,
+  },
+  rxDiagnosisText: {
+    fontSize: 12,
+    color: Colors.inkMuted,
+    fontStyle: 'italic',
+  },
+  rxMedsList: {
+    gap: 6,
+    marginTop: 2,
+  },
+  rxMedItem: {
+    backgroundColor: Colors.creamTint,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  rxMedName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.inkStrong,
+  },
+  rxMedMeta: {
+    fontSize: 11,
+    color: Colors.inkMuted,
+    marginTop: 2,
+  },
+  readMoreBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+  },
+  readMoreText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.oliveAction,
   },
   dietStatusPill: {
     flexDirection: 'row',

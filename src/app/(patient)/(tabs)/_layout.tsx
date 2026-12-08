@@ -1,7 +1,7 @@
 // src/app/(patient)/(tabs)/_layout.tsx
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import {
   Calendar,
   FolderHeart,
@@ -12,6 +12,7 @@ import {
 import { Colors } from '../../../constants/theme';
 
 export default function PatientTabsLayout() {
+  const router = useRouter();
   return (
     <Tabs
       screenOptions={{
@@ -50,12 +51,18 @@ export default function PatientTabsLayout() {
         }}
       />
 
-      {/* 4. Ayurvedic Prakriti & Dosha Wellness */}
+      {/* 4. Prescription & Wellness Hub */}
       <Tabs.Screen
         name="wellness"
         options={{
           title: 'Wellness',
           tabBarIcon: ({ color, size }) => <Sparkles size={size || 22} color={color} />,
+        }}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            router.push('/(patient)/prescription-wellness' as any);
+          },
         }}
       />
 

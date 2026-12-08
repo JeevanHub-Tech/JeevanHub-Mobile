@@ -140,6 +140,7 @@ export default function PatientNotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -164,6 +165,11 @@ export default function PatientNotificationsScreen() {
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.isRead).length,
+    [notifications]
+  );
+
+  const readCount = useMemo(
+    () => notifications.filter((n) => n.isRead).length,
     [notifications]
   );
 
@@ -220,6 +226,66 @@ export default function PatientNotificationsScreen() {
       setNotifications(previous);
       Alert.alert('Error', err?.message || 'Could not delete notification.');
     }
+  };
+
+  const performClear = async (targets: AppNotification[]) => {
+    if (targets.length === 0) return;
+    setClearing(true);
+    const targetIds = new Set(targets.map((n) => n._id));
+    setNotifications((prev) => prev.filter((n) => !targetIds.has(n._id)));
+    try {
+      const results = await Promise.allSettled(
+        targets.map((n) => patientApi.deleteNotification(n._id))
+      );
+      const failedCount = results.filter((r) => r.status === 'rejected').length;
+      if (failedCount > 0) {
+        await fetchNotifications();
+        Alert.alert(
+          'Partial clear',
+          `Could not delete ${failedCount} notification${failedCount > 1 ? 's' : ''}.`
+        );
+      }
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  const handleClearPrompt = () => {
+    if (notifications.length === 0 || clearing) return;
+    const readItems = notifications.filter((n) => n.isRead);
+
+    if (readItems.length > 0 && unreadCount > 0) {
+      Alert.alert(
+        'Clear notifications',
+        'Choose which notifications to remove:',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: `Clear read (${readItems.length})`,
+            onPress: () => performClear(readItems),
+          },
+          {
+            text: `Clear all (${notifications.length})`,
+            style: 'destructive',
+            onPress: () => performClear(notifications),
+          },
+        ]
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Clear notifications',
+      `Remove all ${notifications.length} notification${notifications.length > 1 ? 's' : ''}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear all',
+          style: 'destructive',
+          onPress: () => performClear(notifications),
+        },
+      ]
+    );
   };
 
   const handleOpenNotification = async (item: AppNotification) => {
@@ -335,17 +401,34 @@ export default function PatientNotificationsScreen() {
           <Text style={styles.headerSubtitle}>Updates on bookings, plans & orders</Text>
         </View>
 
-        {unreadCount > 0 ? (
-          <TouchableOpacity
-            onPress={handleMarkAllRead}
-            disabled={markingAll}
-            style={styles.markAllBtn}
-            activeOpacity={0.75}
-          >
-            <CheckCheck size={14} color={Colors.oliveDeep} />
-            <Text style={styles.markAllText}>Read all</Text>
-          </TouchableOpacity>
-        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {unreadCount > 0 ? (
+            <TouchableOpacity
+              onPress={handleMarkAllRead}
+              disabled={markingAll}
+              style={styles.markAllBtn}
+              activeOpacity={0.75}
+            >
+              <CheckCheck size={14} color={Colors.oliveDeep} />
+              <Text style={styles.markAllText}>Read all</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {notifications.length > 0 ? (
+            <TouchableOpacity
+              onPress={handleClearPrompt}
+              disabled={clearing}
+              style={styles.clearAllBtn}
+              activeOpacity={0.75}
+              accessibilityLabel="Clear notifications"
+            >
+              <Trash2 size={14} color={Colors.error} />
+              <Text style={styles.clearAllText}>
+                {clearing ? 'Clearing...' : readCount > 0 ? 'Clear' : 'Clear all'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
       {/* Filter Pills */}
@@ -480,6 +563,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.oliveDeep,
+  },
+  clearAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+  },
+  clearAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.error,
   },
   tabsWrapper: {
     backgroundColor: Colors.surface,

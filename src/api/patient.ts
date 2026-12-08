@@ -11,6 +11,7 @@ import {
   CartResponse,
   CreateBookingPayload,
   DoctorProfile,
+  DoctorSlotOption,
   DoshaResult,
   MealRecipe,
   MedicalRecordItem,
@@ -27,6 +28,16 @@ import {
 
 export const patientApi = {
   // ─── Doctor Discovery ────────────────────────────────────────────────────────
+  async aiMatchDoctors(query: string): Promise<{
+    status?: string;
+    message?: string;
+    suggestions?: string[];
+    ranked?: Array<{ id: string; score: number; reason: string }>;
+  }> {
+    const response = await apiClient.post('/api/doctors/ai-match', { query });
+    return response.data;
+  },
+
   async getDoctors(): Promise<DoctorProfile[]> {
     try {
       const response = await apiClient.get<any>('/api/doctors/allDoctors');
@@ -47,15 +58,29 @@ export const patientApi = {
   },
 
   async getDoctorById(id: string): Promise<DoctorProfile> {
-    const response = await apiClient.get<any>(`/api/doctors/getDoctorById/${id}`);
-    const data = response.data;
-    return data.doctor || data.data || data;
+    try {
+      const response = await apiClient.get<any>(`/api/doctors/public/${id}`);
+      const data = response.data;
+      return data.doctor || data.data || data;
+    } catch {
+      const response = await apiClient.get<any>(`/api/doctors/getDoctorById/${id}`);
+      const data = response.data;
+      return data.doctor || data.data || data;
+    }
   },
 
-  async getDoctorSlots(doctorId: string, dateStr: string): Promise<any> {
+  async getDoctorSlots(
+    doctorId: string,
+    dateStr: string
+  ): Promise<{ slots: DoctorSlotOption[]; upiId?: string }> {
     try {
-      const response = await apiClient.get(`/api/doctors/${doctorId}/slots/${dateStr}`);
-      return response.data;
+      const response = await apiClient.get<{ slots?: DoctorSlotOption[]; upiId?: string }>(
+        `/api/doctors/${doctorId}/slots/${dateStr}`
+      );
+      return {
+        slots: Array.isArray(response.data?.slots) ? response.data.slots : [],
+        upiId: response.data?.upiId,
+      };
     } catch {
       return { slots: [] };
     }
@@ -64,6 +89,17 @@ export const patientApi = {
   // ─── Appointments & Booking ──────────────────────────────────────────────────
   async createBooking(payload: CreateBookingPayload): Promise<Appointment> {
     const response = await apiClient.post<any>('/api/bookings', payload);
+    return response.data.booking || response.data;
+  },
+
+  async verifyBookingPayment(
+    bookingId: string,
+    payload: { cashfreeOrderId: string; cashfreePaymentId?: string }
+  ): Promise<Appointment> {
+    const response = await apiClient.put<any>(
+      `/api/bookings/${bookingId}/verify-payment`,
+      payload
+    );
     return response.data.booking || response.data;
   },
 
@@ -129,6 +165,10 @@ export const patientApi = {
             'Practice daily pranayama and mindful movement',
           ],
           recommendedHerbs: ['Triphala', 'Ashwagandha', 'Guduchi'],
+          primaryDosha: data.primaryDosha,
+          secondaryDosha: data.secondaryDosha || null,
+          thirdDoshaStatus: data.thirdDoshaStatus || null,
+          doshaProfile: data.doshaProfile || undefined,
         };
       }
       return null;
@@ -256,8 +296,14 @@ export const patientApi = {
     }
   },
 
-  async requestDietPlanPostBooking(bookingId: string): Promise<any> {
-    const response = await apiClient.post(`/api/bookings/${bookingId}/add-diet-plan`, {});
+  async requestDietPlanPostBooking(
+    bookingId: string,
+    payload?: { cashfreeOrderId?: string; cashfreePaymentId?: string }
+  ): Promise<any> {
+    const response = await apiClient.post(
+      `/api/bookings/${bookingId}/add-diet-plan`,
+      payload || {}
+    );
     return response.data;
   },
 
@@ -548,12 +594,35 @@ export const patientApi = {
     return [];
   },
 
-  async createRazorpayOrder(amount: number): Promise<{
+  async createCashfreeOrder(payload: {
+    amount: number;
+    customerName?: string;
+    customerEmail?: string;
+    customerPhone?: string;
+  }): Promise<{
     id: string;
+    order_id: string;
+    cf_order_id?: string | number;
+    payment_session_id: string;
     amount: number;
     currency: string;
+    order_status?: string;
   }> {
-    const response = await apiClient.post('/api/payment/create-order', { amount });
+    const response = await apiClient.post('/api/payment/create-order', payload);
+    return response.data;
+  },
+
+  async verifyCashfreePayment(orderId: string): Promise<{
+    verified: boolean;
+    orderId?: string;
+    cfOrderId?: string | number;
+    amount?: number;
+    status?: string;
+    message?: string;
+  }> {
+    const response = await apiClient.post('/api/payment/verify-payment', {
+      cashfreeOrderId: orderId,
+    });
     return response.data;
   },
 
@@ -564,9 +633,8 @@ export const patientApi = {
     paymentMethod: 'onlinePayment' | 'cashOnDelivery';
     shippingCharge: number;
     prescriptionUrls?: string[];
-    razorpayOrderId?: string;
-    razorpayPaymentId?: string;
-    razorpaySignature?: string;
+    cashfreeOrderId?: string;
+    cashfreePaymentId?: string;
   }): Promise<OrderRecord> {
     const response = await apiClient.post<OrderRecord>('/api/orders', payload);
     return response.data;

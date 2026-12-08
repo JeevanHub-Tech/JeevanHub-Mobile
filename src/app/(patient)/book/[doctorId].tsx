@@ -14,6 +14,8 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import {
   ArrowLeft,
   Calendar,
@@ -22,15 +24,17 @@ import {
   Clock,
   FileText,
   MapPin,
+  Salad,
   ShieldCheck,
   User,
   Video,
 } from 'lucide-react-native';
 import { patientApi } from '../../../api/patient';
+import { BACKEND_URL } from '../../../config';
 import { Button } from '../../../components/ui/Button';
 import { Colors } from '../../../constants/theme';
 import { useAuthStore } from '../../../store/authStore';
-import { DoctorProfile } from '../../../types/patient';
+import { DoctorProfile, DoctorSlotOption } from '../../../types/patient';
 
 interface DateOption {
   dateStr: string; // YYYY-MM-DD
@@ -39,7 +43,29 @@ interface DateOption {
   isToday: boolean;
 }
 
-const DEFAULT_SLOTS = ['10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00'];
+const isSlotPastForDate = (dateStr: string, startTime: string): boolean => {
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(today.getDate()).padStart(2, '0')}`;
+  if (dateStr !== todayStr) return false;
+  const m = String(startTime || '').trim().match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+  if (!m) return false;
+  let hours = Number(m[1]);
+  const minutes = Number(m[2]);
+  const meridiem = m[3]?.toUpperCase();
+  if (meridiem === 'PM' && hours < 12) hours += 12;
+  if (meridiem === 'AM' && hours === 12) hours = 0;
+  const slotDate = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+    hours,
+    minutes
+  );
+  return slotDate.getTime() <= Date.now();
+};
 
 export default function BookAppointmentScreen() {
   const router = useRouter();
@@ -48,15 +74,17 @@ export default function BookAppointmentScreen() {
 
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [slotsLoading, setSlotsLoading] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
 
   // Booking selections
   const [dateList, setDateList] = useState<DateOption[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>('');
-  const [selectedSlot, setSelectedSlot] = useState<string>('10:00');
+  const [availableSlots, setAvailableSlots] = useState<DoctorSlotOption[]>([]);
+  const [selectedSlotId, setSelectedSlotId] = useState<string>('');
   const [consultationType, setConsultationType] = useState<'Online' | 'In-Person'>('Online');
+  const [includeDietPlan, setIncludeDietPlan] = useState(false);
   const [symptoms, setSymptoms] = useState('');
-  const [availableSlots, setAvailableSlots] = useState<string[]>(DEFAULT_SLOTS);
 
   // Generate next 7 days
   useEffect(() => {
@@ -95,6 +123,34 @@ export default function BookAppointmentScreen() {
     }
   }, [doctorId]);
 
+  useEffect(() => {
+    if (!doctorId || !selectedDate) return;
+    let active = true;
+    setSlotsLoading(true);
+    setSelectedSlotId('');
+    patientApi
+      .getDoctorSlots(doctorId, selectedDate)
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.slots) ? res.slots : [];
+        setAvailableSlots(list);
+        const firstOpen = list.find(
+          (s) =>
+            (s.remainingCapacity === undefined || s.remainingCapacity > 0) &&
+            !isSlotPastForDate(selectedDate, s.startTime)
+        );
+        if (firstOpen) {
+          setSelectedSlotId(firstOpen._id);
+        }
+      })
+      .finally(() => {
+        if (active) setSlotsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [doctorId, selectedDate]);
+
   const loadDoctorInfo = async (id: string) => {
     try {
       const data = await patientApi.getDoctorById(id);
@@ -106,47 +162,152 @@ export default function BookAppointmentScreen() {
     }
   };
 
+  const selectedSlotObj =
+    availableSlots.find((s) => s._id === selectedSlotId) || null;
+  const baseSlotFee =
+    selectedSlotObj?.fee !== undefined
+      ? Number(selectedSlotObj.fee)
+      : Number(doctor?.price ?? 500);
+  const dietPlanFee =
+    doctor?.dietPlanFee !== undefined ? Number(doctor.dietPlanFee) : 299;
+  const totalPayable = baseSlotFee + (includeDietPlan ? dietPlanFee : 0);
+
   const handleConfirmBooking = async () => {
     if (!doctor || !user?.id) {
       Alert.alert('Session Error', 'Please ensure you are logged in.');
       return;
     }
 
-    if (!selectedDate || !selectedSlot) {
-      Alert.alert('Missing Details', 'Please select both an appointment date and a time slot.');
+    if (!selectedDate || !selectedSlotObj?._id) {
+      Alert.alert(
+        'Select Time Slot',
+        'Please select an available date and time slot.'
+      );
+      return;
+    }
+
+    if (!doctor.email) {
+      Alert.alert(
+        'Doctor Info Missing',
+        'Unable to verify doctor email. Please go back and try again.'
+      );
       return;
     }
 
     setBookingLoading(true);
     try {
-      const doctorName = `Dr. ${doctor.firstName} ${doctor.lastName || ''}`.trim();
-      const patientName = `${user.firstName} ${user.lastName || ''}`.trim();
+      const doctorRawName = `${doctor.firstName || ''} ${doctor.lastName || ''}`.trim();
+      const doctorName = `Dr. ${doctorRawName}`.trim();
+      const patientName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Patient';
 
-      await patientApi.createBooking({
+      let cashfreeOrderId = '';
+      let cashfreePaymentId = '';
+
+      if (totalPayable > 0) {
+        const cfOrder = await patientApi.createCashfreeOrder({
+          amount: Number(totalPayable.toFixed(2)),
+          customerName: patientName,
+          customerEmail: user.email,
+          customerPhone: user.phone,
+        });
+
+        if (!cfOrder?.payment_session_id || !cfOrder?.order_id) {
+          throw new Error('Could not start Cashfree payment session.');
+        }
+
+        const redirectUri = Linking.createURL('cashfree-callback');
+        const qs = new URLSearchParams({
+          paymentSessionId: cfOrder.payment_session_id,
+          orderId: cfOrder.order_id,
+          cfOrderId: cfOrder.cf_order_id ? String(cfOrder.cf_order_id) : '',
+          redirectUri,
+        }).toString();
+
+        const checkoutUrl = `${BACKEND_URL}/api/payment/mobile-checkout?${qs}`;
+        const authResult = await WebBrowser.openAuthSessionAsync(
+          checkoutUrl,
+          redirectUri
+        );
+
+        if (authResult.type !== 'success' || !authResult.url) {
+          Alert.alert(
+            'Payment Incomplete',
+            'Payment was not completed. Your consultation was not booked.'
+          );
+          return;
+        }
+
+        const parsed = Linking.parse(authResult.url);
+        const q = parsed.queryParams || {};
+        const status = String(q.status || '');
+        if (status !== 'success') {
+          const msg = q.error
+            ? String(q.error)
+            : status === 'cancelled'
+              ? 'Payment was cancelled. Your consultation was not booked.'
+              : 'Payment did not complete. Your consultation was not booked.';
+          Alert.alert('Payment Cancelled', msg);
+          return;
+        }
+
+        cashfreeOrderId = String(q.orderId || cfOrder.order_id);
+        cashfreePaymentId = q.cfOrderId
+          ? String(q.cfOrderId)
+          : cfOrder.cf_order_id
+            ? String(cfOrder.cf_order_id)
+            : cashfreeOrderId;
+
+        const verifyRes = await patientApi.verifyCashfreePayment(cashfreeOrderId);
+        if (!verifyRes?.verified) {
+          throw new Error(
+            verifyRes?.message || 'Payment could not be verified. Consultation was not booked.'
+          );
+        }
+      }
+
+      const createdBooking = await patientApi.createBooking({
         doctorId: doctor._id,
+        doctorName: doctorRawName || doctorName,
+        doctorEmail: doctor.email,
+        slotId: selectedSlotObj._id,
+        dateOfAppointment: selectedDate,
         patientId: user.id,
+        email: user.email,
         patientEmail: user.email,
-        patientPhone: user.phone || '9876543210',
         patientName,
-        date: selectedDate,
-        timeSlot: selectedSlot,
-        consultationType,
-        symptoms: symptoms.trim() || undefined,
-        fee: doctor.price || 500,
+        patientGender: user.gender || 'Other',
+        patientAge: user.age,
+        patientIllness: symptoms.trim() || 'General Ayurvedic consultation',
+        meetLink: 'no',
+        amountPaid: totalPayable,
+        dietPlanRequested: includeDietPlan,
+        dietPlanFee: includeDietPlan ? dietPlanFee : 0,
       });
+
+      if (totalPayable > 0 && cashfreeOrderId) {
+        await patientApi.verifyBookingPayment(createdBooking._id, {
+          cashfreeOrderId,
+          cashfreePaymentId,
+        });
+      }
 
       Alert.alert(
         'Appointment Confirmed! 🌿',
-        `Your consultation with ${doctorName} is scheduled for ${selectedDate} at ${selectedSlot}.`,
+        `Your consultation with ${doctorName} is scheduled for ${selectedDate} at ${selectedSlotObj.startTime}.`,
         [
           {
             text: 'View Bookings',
-            onPress: () => router.replace('/(patient)/appointments'),
+            onPress: () => router.replace('/(patient)/appointments' as any),
           },
         ]
       );
     } catch (err: any) {
-      Alert.alert('Booking Error', err.message || 'Could not schedule appointment. Please try again.');
+      const msg =
+        err?.response?.data?.error ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Could not schedule appointment. Please try again.';
+      Alert.alert('Booking Error', msg);
     } finally {
       setBookingLoading(false);
     }
@@ -277,29 +438,85 @@ export default function BookAppointmentScreen() {
 
           {/* Time Slot Selector */}
           <Text style={styles.sectionHeader}>Available Time Slots</Text>
-          <View style={styles.slotsGrid}>
-            {availableSlots.map((time) => {
-              const isSelected = selectedSlot === time;
-              return (
-                <TouchableOpacity
-                  key={time}
-                  style={[styles.slotChip, isSelected && styles.slotChipActive]}
-                  onPress={() => setSelectedSlot(time)}
-                  activeOpacity={0.75}
-                >
-                  <Clock
-                    size={14}
-                    color={isSelected ? Colors.cream : Colors.oliveDeep}
-                  />
-                  <Text
-                    style={[styles.slotText, isSelected && styles.slotTextActive]}
+          {slotsLoading ? (
+            <View style={styles.slotsLoadingBox}>
+              <ActivityIndicator size="small" color={Colors.olive} />
+              <Text style={styles.slotsLoadingText}>Checking doctor availability...</Text>
+            </View>
+          ) : availableSlots.length === 0 ? (
+            <View style={styles.emptySlotsBox}>
+              <Text style={styles.emptySlotsTitle}>No slots available on {selectedDate}</Text>
+              <Text style={styles.emptySlotsSub}>
+                Please choose another date above to view open consultation slots.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.slotsGrid}>
+              {availableSlots.map((slot) => {
+                const isSelected = selectedSlotId === slot._id;
+                const isFull =
+                  slot.remainingCapacity !== undefined && slot.remainingCapacity <= 0;
+                const isPast = isSlotPastForDate(selectedDate, slot.startTime);
+                const disabled = isFull || isPast;
+                return (
+                  <TouchableOpacity
+                    key={slot._id}
+                    style={[
+                      styles.slotChip,
+                      isSelected && styles.slotChipActive,
+                      disabled && styles.slotChipDisabled,
+                    ]}
+                    onPress={() => !disabled && setSelectedSlotId(slot._id)}
+                    disabled={disabled}
+                    activeOpacity={0.75}
                   >
-                    {time}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+                    <Clock
+                      size={14}
+                      color={
+                        disabled
+                          ? Colors.inkLight
+                          : isSelected
+                            ? Colors.cream
+                            : Colors.oliveDeep
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.slotText,
+                        isSelected && styles.slotTextActive,
+                        disabled && styles.slotTextDisabled,
+                      ]}
+                    >
+                      {slot.startTime}
+                      {isFull ? ' (Full)' : isPast ? ' (Passed)' : ''}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Optional 7-Day Diet Plan Add-on */}
+          <TouchableOpacity
+            style={[styles.dietAddonCard, includeDietPlan && styles.dietAddonCardActive]}
+            onPress={() => setIncludeDietPlan((v) => !v)}
+            activeOpacity={0.8}
+          >
+            <View style={styles.dietAddonIcon}>
+              <Salad size={18} color={Colors.oliveDeep} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.dietAddonTitle}>
+                Add 7-Day Ayurvedic Diet Plan (+₹{dietPlanFee})
+              </Text>
+              <Text style={styles.dietAddonSub}>
+                Doctor-customized meal & lifestyle plan after consultation
+              </Text>
+            </View>
+            <View style={[styles.checkBox, includeDietPlan && styles.checkBoxActive]}>
+              {includeDietPlan ? <Check size={14} color={Colors.cream} /> : null}
+            </View>
+          </TouchableOpacity>
 
           {/* Health Symptoms & Notes */}
           <Text style={styles.sectionHeader}>Health Notes & Symptoms (Optional)</Text>
@@ -325,21 +542,32 @@ export default function BookAppointmentScreen() {
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Scheduled Time</Text>
               <Text style={styles.summaryValue}>
-                {selectedDate} at {selectedSlot}
+                {selectedDate} {selectedSlotObj ? `at ${selectedSlotObj.startTime}` : '(Select slot)'}
               </Text>
             </View>
+            {includeDietPlan ? (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>7-Day Diet Plan</Text>
+                <Text style={styles.summaryValue}>₹{dietPlanFee}</Text>
+              </View>
+            ) : null}
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>
               <Text style={styles.totalLabel}>Total Payable</Text>
-              <Text style={styles.totalValue}>₹{fee}</Text>
+              <Text style={styles.totalValue}>₹{totalPayable}</Text>
             </View>
           </View>
 
           {/* Submit Button */}
           <Button
-            title={`Confirm Booking (₹${fee})`}
+            title={
+              totalPayable > 0
+                ? `Book & Pay ₹${totalPayable} (Cashfree)`
+                : 'Confirm Free Booking'
+            }
             onPress={handleConfirmBooking}
             loading={bookingLoading}
+            disabled={!selectedSlotObj}
             size="lg"
             style={styles.submitBtn}
           />
@@ -522,6 +750,94 @@ const styles = StyleSheet.create({
   },
   slotTextActive: {
     color: Colors.cream,
+  },
+  slotChipDisabled: {
+    backgroundColor: Colors.creamTint,
+    borderColor: Colors.border,
+    opacity: 0.6,
+  },
+  slotTextDisabled: {
+    color: Colors.inkLight,
+  },
+  slotsLoadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 20,
+  },
+  slotsLoadingText: {
+    fontSize: 13,
+    color: Colors.inkMuted,
+  },
+  emptySlotsBox: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 20,
+  },
+  emptySlotsTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.inkStrong,
+    marginBottom: 4,
+  },
+  emptySlotsSub: {
+    fontSize: 12,
+    color: Colors.inkMuted,
+    lineHeight: 17,
+  },
+  dietAddonCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 20,
+  },
+  dietAddonCardActive: {
+    borderColor: Colors.oliveAction,
+    backgroundColor: Colors.sagePale,
+  },
+  dietAddonIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: Colors.creamTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dietAddonTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.inkStrong,
+  },
+  dietAddonSub: {
+    fontSize: 11,
+    color: Colors.inkMuted,
+    marginTop: 2,
+  },
+  checkBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: Colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkBoxActive: {
+    backgroundColor: Colors.oliveAction,
+    borderColor: Colors.oliveAction,
   },
   notesContainer: {
     backgroundColor: Colors.surface,

@@ -1,5 +1,5 @@
 // src/app/(patient)/doctors.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -20,9 +20,11 @@ import {
   Filter,
   MapPin,
   Search,
+  Sparkles,
   Star,
   Stethoscope,
   User,
+  X,
 } from 'lucide-react-native';
 import { patientApi } from '../../../api/patient';
 import { Colors } from '../../../constants/theme';
@@ -47,6 +49,15 @@ export default function DoctorsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialization, setSelectedSpecialization] = useState('All');
 
+  // AI Match state (matches website DoctorsScreen.jsx)
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiQuery, setAiQuery] = useState('');
+  const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'clarify' | 'ready' | 'error'>('idle');
+  const [aiMessage, setAiMessage] = useState('');
+  const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
+  const [aiError, setAiError] = useState('');
+  const [aiRanking, setAiRanking] = useState<Record<string, { score: number; reason: string }> | null>(null);
+
   const fetchDoctors = async () => {
     try {
       const data = await patientApi.getDoctors();
@@ -68,28 +79,81 @@ export default function DoctorsScreen() {
     fetchDoctors();
   };
 
-  const filteredDoctors = doctors.filter((doc) => {
-    const fullName = `${doc.firstName} ${doc.lastName || ''}`.toLowerCase();
-    const matchesSearch =
-      fullName.includes(searchQuery.toLowerCase()) ||
-      (doc.specialization && doc.specialization.some((s) => s.toLowerCase().includes(searchQuery.toLowerCase()))) ||
-      (doc.education && doc.education.toLowerCase().includes(searchQuery.toLowerCase()));
+  const runAiMatch = async (overrideQuery?: string) => {
+    const query = (overrideQuery ?? aiQuery).trim();
+    if (!query) return;
+    if (overrideQuery !== undefined) setAiQuery(overrideQuery);
+    setAiStatus('loading');
+    setAiError('');
+    try {
+      const data = await patientApi.aiMatchDoctors(query);
+      if (data.status === 'clarify') {
+        setAiRanking(null);
+        setAiMessage(data.message || "Could you share a bit more about what you're experiencing?");
+        setAiSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+        setAiStatus('clarify');
+        return;
+      }
 
-    const matchesSpec =
-      selectedSpecialization === 'All' ||
-      (doc.specialization &&
-        doc.specialization.some(
-          (s) => s.toLowerCase() === selectedSpecialization.toLowerCase()
-        ));
+      const map: Record<string, { score: number; reason: string }> = {};
+      (data.ranked || []).forEach((r) => {
+        if (r?.id) map[r.id] = { score: r.score, reason: r.reason };
+      });
+      setAiRanking(map);
+      setAiMessage('');
+      setAiSuggestions([]);
+      setAiStatus('ready');
+    } catch (err: any) {
+      setAiError(
+        err?.response?.data?.message ||
+          err?.message ||
+          'Something went wrong. Please try again.'
+      );
+      setAiStatus('error');
+    }
+  };
 
-    return matchesSearch && matchesSpec;
-  });
+  const clearAiMatch = () => {
+    setAiQuery('');
+    setAiRanking(null);
+    setAiMessage('');
+    setAiSuggestions([]);
+    setAiStatus('idle');
+    setAiError('');
+  };
+
+  const filteredDoctors = useMemo(() => {
+    const base = doctors.filter((doc) => {
+      const fullName = `${doc.firstName} ${doc.lastName || ''}`.toLowerCase();
+      const matchesSearch =
+        fullName.includes(searchQuery.toLowerCase()) ||
+        (doc.specialization && doc.specialization.some((s) => s.toLowerCase().includes(searchQuery.toLowerCase()))) ||
+        (doc.education && doc.education.toLowerCase().includes(searchQuery.toLowerCase()));
+
+      const matchesSpec =
+        selectedSpecialization === 'All' ||
+        (doc.specialization &&
+          doc.specialization.some(
+            (s) => s.toLowerCase() === selectedSpecialization.toLowerCase()
+          ));
+
+      return matchesSearch && matchesSpec;
+    });
+
+    if (!aiRanking) return base;
+    return [...base].sort((a, b) => {
+      const scoreA = aiRanking[a._id]?.score ?? -1;
+      const scoreB = aiRanking[b._id]?.score ?? -1;
+      return scoreB - scoreA;
+    });
+  }, [doctors, searchQuery, selectedSpecialization, aiRanking]);
 
   const renderDoctorItem = ({ item }: { item: DoctorProfile }) => {
     const doctorName = `Dr. ${item.firstName} ${item.lastName || ''}`.trim();
     const fee = item.price || 500;
     const experience = item.experience ? `${item.experience} yrs exp` : 'Experienced';
     const rating = item.rating || 4.9;
+    const aiMatch = aiRanking?.[item._id];
 
     return (
       <TouchableOpacity
@@ -143,6 +207,18 @@ export default function DoctorsScreen() {
           ))}
         </View>
 
+        {aiMatch ? (
+          <View style={styles.aiMatchBox}>
+            <View style={styles.aiScoreBadge}>
+              <Sparkles size={12} color={Colors.cream} />
+              <Text style={styles.aiScoreText}>{aiMatch.score}% match</Text>
+            </View>
+            {aiMatch.reason ? (
+              <Text style={styles.aiReasonText}>{aiMatch.reason}</Text>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Card Footer: Fee & Action */}
         <View style={styles.cardFooter}>
           <View>
@@ -167,10 +243,24 @@ export default function DoctorsScreen() {
     <SafeAreaView style={styles.safeArea}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Find Ayurvedic Doctors</Text>
-        <Text style={styles.headerSubtitle}>
-          Consult certified Ayurvedic Vaidyas & clinical specialists
-        </Text>
+        <View style={styles.headerTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerTitle}>Find Ayurvedic Doctors</Text>
+            <Text style={styles.headerSubtitle}>
+              Consult certified Ayurvedic Vaidyas & clinical specialists
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.aiToggleBtn, (aiOpen || aiRanking) && styles.aiToggleBtnActive]}
+            onPress={() => setAiOpen((prev) => !prev)}
+            activeOpacity={0.8}
+          >
+            <Sparkles size={14} color={aiOpen || aiRanking ? Colors.cream : Colors.oliveDeep} />
+            <Text style={[styles.aiToggleText, (aiOpen || aiRanking) && styles.aiToggleTextActive]}>
+              AI Match
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Search Input */}
         <View style={styles.searchBar}>
@@ -227,6 +317,88 @@ export default function DoctorsScreen() {
           renderItem={renderDoctorItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={
+            aiOpen ? (
+              <View style={styles.aiCard}>
+                <View style={styles.aiCardHeader}>
+                  <View style={styles.aiBadge}>
+                    <Sparkles size={12} color={Colors.oliveDeep} />
+                    <Text style={styles.aiBadgeText}>AI Match</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setAiOpen(false)} activeOpacity={0.7}>
+                    <X size={18} color={Colors.inkMuted} />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.aiHeading}>Describe your concern, meet your doctor</Text>
+                <Text style={styles.aiDesc}>
+                  Tell us your symptoms or condition in your own words. Our AI ranks the doctors best suited to help.
+                </Text>
+
+                <TextInput
+                  style={styles.aiInput}
+                  placeholder="e.g., chronic acidity, joint pain, skin rash, stress..."
+                  placeholderTextColor={Colors.inkMuted}
+                  value={aiQuery}
+                  onChangeText={setAiQuery}
+                  multiline
+                  numberOfLines={2}
+                />
+
+                <View style={styles.aiBtnRow}>
+                  <TouchableOpacity
+                    style={[styles.aiSubmitBtn, (!aiQuery.trim() || aiStatus === 'loading') && { opacity: 0.65 }]}
+                    onPress={() => runAiMatch()}
+                    disabled={!aiQuery.trim() || aiStatus === 'loading'}
+                    activeOpacity={0.85}
+                  >
+                    {aiStatus === 'loading' ? (
+                      <ActivityIndicator size="small" color={Colors.cream} />
+                    ) : (
+                      <Sparkles size={14} color={Colors.cream} />
+                    )}
+                    <Text style={styles.aiSubmitText}>
+                      {aiStatus === 'loading' ? 'Matching...' : 'Find Best Doctors'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {aiStatus !== 'idle' ? (
+                    <TouchableOpacity
+                      style={styles.aiClearBtn}
+                      onPress={clearAiMatch}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.aiClearText}>Clear</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                {aiStatus === 'error' && aiError ? (
+                  <Text style={styles.aiErrorText}>{aiError}</Text>
+                ) : null}
+
+                {aiStatus === 'clarify' && aiMessage ? (
+                  <View style={styles.aiClarifyBox}>
+                    <Text style={styles.aiClarifyText}>{aiMessage}</Text>
+                    {aiSuggestions.length > 0 ? (
+                      <View style={styles.aiSuggestionsRow}>
+                        {aiSuggestions.map((s, idx) => (
+                          <TouchableOpacity
+                            key={idx}
+                            style={styles.aiSuggestionChip}
+                            onPress={() => runAiMatch(s)}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={styles.aiSuggestionText}>{s}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            ) : undefined
+          }
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.olive} />
           }
@@ -257,6 +429,176 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'android' ? 24 : 10,
     paddingBottom: 14,
     backgroundColor: Colors.cream,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  aiToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: Colors.sagePale,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  aiToggleBtnActive: {
+    backgroundColor: Colors.oliveAction,
+    borderColor: Colors.oliveAction,
+  },
+  aiToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
+  },
+  aiToggleTextActive: {
+    color: Colors.cream,
+  },
+  aiCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    gap: 10,
+  },
+  aiCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  aiBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.sagePale,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  aiBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
+  },
+  aiHeading: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.inkStrong,
+  },
+  aiDesc: {
+    fontSize: 12,
+    color: Colors.inkMuted,
+    lineHeight: 17,
+  },
+  aiInput: {
+    backgroundColor: Colors.creamTint,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: Colors.inkStrong,
+    minHeight: 62,
+    textAlignVertical: 'top',
+  },
+  aiBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  aiSubmitBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.oliveAction,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  aiSubmitText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.cream,
+  },
+  aiClearBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: Colors.sagePale,
+  },
+  aiClearText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
+  },
+  aiErrorText: {
+    fontSize: 12,
+    color: Colors.error,
+    fontWeight: '600',
+  },
+  aiClarifyBox: {
+    backgroundColor: Colors.creamTint,
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  aiClarifyText: {
+    fontSize: 12,
+    color: Colors.inkStrong,
+    lineHeight: 17,
+  },
+  aiSuggestionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  aiSuggestionChip: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  aiSuggestionText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.oliveDeep,
+  },
+  aiMatchBox: {
+    backgroundColor: Colors.sagePale,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 10,
+    gap: 6,
+  },
+  aiScoreBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    backgroundColor: Colors.oliveAction,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  aiScoreText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.cream,
+  },
+  aiReasonText: {
+    fontSize: 12,
+    color: Colors.oliveDeep,
+    lineHeight: 17,
   },
   headerTitle: {
     fontSize: 22,

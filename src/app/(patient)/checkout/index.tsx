@@ -329,26 +329,31 @@ export default function CheckoutScreen() {
       return;
     }
 
-    // Online payment via Razorpay web-browser bridge (Expo Go has no native Razorpay SDK)
+    // Online payment via Cashfree web-browser bridge (Expo Go has no native Cashfree SDK)
     try {
-      const rzpOrder = await patientApi.createRazorpayOrder(
-        Number(grandTotal.toFixed(2))
-      );
-      const redirectUri = Linking.createURL('razorpay-callback');
       const fullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
+      const cfOrder = await patientApi.createCashfreeOrder({
+        amount: Number(grandTotal.toFixed(2)),
+        customerName: fullName || undefined,
+        customerEmail: user?.email || undefined,
+        customerPhone: user?.phone || undefined,
+      });
 
+      if (!cfOrder?.payment_session_id || !cfOrder?.order_id) {
+        setError('Could not start Cashfree payment session.');
+        setSubmitting(false);
+        return;
+      }
+
+      const redirectUri = Linking.createURL('cashfree-callback');
       const qs = new URLSearchParams({
-        orderId: rzpOrder.id,
-        amount: String(rzpOrder.amount),
-        currency: rzpOrder.currency || 'INR',
-        name: fullName,
-        email: user?.email || '',
-        contact: user?.phone || '',
-        description: 'JeevanHub Medicine Order',
+        paymentSessionId: cfOrder.payment_session_id,
+        orderId: cfOrder.order_id,
+        cfOrderId: cfOrder.cf_order_id ? String(cfOrder.cf_order_id) : '',
         redirectUri,
       }).toString();
 
-      const checkoutUrl = `${BACKEND_URL}/api/payment/checkout?${qs}`;
+      const checkoutUrl = `${BACKEND_URL}/api/payment/mobile-checkout?${qs}`;
       const authResult = await WebBrowser.openAuthSessionAsync(checkoutUrl, redirectUri);
 
       if (authResult.type !== 'success' || !authResult.url) {
@@ -372,21 +377,27 @@ export default function CheckoutScreen() {
         return;
       }
 
-      const razorpayOrderId = String(q.razorpay_order_id || '');
-      const razorpayPaymentId = String(q.razorpay_payment_id || '');
-      const razorpaySignature = String(q.razorpay_signature || '');
-
-      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
-        setError('Incomplete Razorpay payment verification parameters received.');
+      const cashfreeOrderId = String(q.orderId || cfOrder.order_id);
+      const verification = await patientApi.verifyCashfreePayment(cashfreeOrderId);
+      if (!verification?.verified) {
+        setError(
+          verification?.message ||
+            `Payment not verified (status: ${verification?.status || 'pending'}).`
+        );
         setSubmitting(false);
         return;
       }
 
+      const cashfreePaymentId = verification.cfOrderId
+        ? String(verification.cfOrderId)
+        : cfOrder.cf_order_id
+          ? String(cfOrder.cf_order_id)
+          : cashfreeOrderId;
+
       const order = await patientApi.createMedicineOrder(
         buildOrderPayload({
-          razorpayOrderId,
-          razorpayPaymentId,
-          razorpaySignature,
+          cashfreeOrderId,
+          cashfreePaymentId,
         })
       );
       setPlacedOrderId(order._id);
@@ -689,9 +700,9 @@ export default function CheckoutScreen() {
                     ) : null}
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.payTitle}>Online Payment (Razorpay)</Text>
+                    <Text style={styles.payTitle}>Online Payment (Cashfree)</Text>
                     <Text style={styles.payDesc}>
-                      UPI, Cards & NetBanking via secure Razorpay browser checkout
+                      UPI, Cards & NetBanking via secure Cashfree browser checkout
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -748,7 +759,7 @@ export default function CheckoutScreen() {
                       : prescriptionNeeded
                         ? 'Next: Upload Prescription'
                         : paymentMethod === 'onlinePayment'
-                          ? `Pay ${formatInr(grandTotal)} with Razorpay`
+                          ? `Pay ${formatInr(grandTotal)} with Cashfree`
                           : 'Place Cash on Delivery Order'}
                   </Text>
                 </TouchableOpacity>
@@ -839,7 +850,7 @@ export default function CheckoutScreen() {
                   {submitting
                     ? 'Processing...'
                     : paymentMethod === 'onlinePayment'
-                      ? `Pay ${formatInr(grandTotal)} with Razorpay`
+                      ? `Pay ${formatInr(grandTotal)} with Cashfree`
                       : 'Place Order'}
                 </Text>
               </TouchableOpacity>

@@ -219,26 +219,41 @@ export default function PatientHomeScreen() {
           </View>
         )}
 
-        {/* Prakriti / Dosha Banner */}
+        {/* Prakriti / Dosha Banner (matches website PatientPage banner) */}
         <TouchableOpacity
-          style={styles.prakritiCard}
+          style={styles.prakritiBanner}
           activeOpacity={0.85}
-          onPress={() => router.push('/(patient)/wellness')}
+          onPress={() =>
+            router.push(
+              (doshaResult
+                ? '/(patient)/prescription-wellness'
+                : '/(patient)/wellness') as any
+            )
+          }
         >
-          <View style={styles.prakritiIconWrap}>
-            <Sparkles size={24} color={Colors.turmericGold} />
+          <View style={styles.prakritiTopRow}>
+            <View style={styles.prakritiBadge}>
+              <Sparkles size={20} color={Colors.oliveAction} />
+            </View>
+            <View style={styles.prakritiContent}>
+              <Text style={styles.prakritiTitle}>
+                {doshaResult
+                  ? 'Thank you for completing your Prakriti assessment.'
+                  : 'Complete your Prakriti Determination'}
+              </Text>
+              <Text style={styles.prakritiDesc}>
+                {doshaResult
+                  ? 'See your result, or share it with your doctor for a more precise plan.'
+                  : 'A short questionnaire that helps us match you with the most suitable doctor.'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.prakritiContent}>
-            <Text style={styles.prakritiTitle}>
-              {doshaResult ? `Your Prakriti: ${doshaResult.dominantDosha}` : 'Ayurvedic Dosha Profile'}
+          <View style={styles.prakritiPillBtn}>
+            <Text style={styles.prakritiPillText}>
+              {doshaResult ? 'View your result' : 'Start Assessment'}
             </Text>
-            <Text style={styles.prakritiDesc}>
-              {doshaResult
-                ? 'Your constitution is analyzed. Tap to review your personalized diet & yoga guidelines.'
-                : 'Discover your unique constitution (Vata, Pitta, Kapha) for personalized wellness.'}
-            </Text>
+            <ArrowRight size={14} color={Colors.cream} />
           </View>
-          <ArrowRight size={18} color={Colors.olive} />
         </TouchableOpacity>
 
         {/* Section Title */}
@@ -276,22 +291,7 @@ export default function PatientHomeScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* 3. Ayurveda Wellness Quiz */}
-          <TouchableOpacity
-            style={styles.serviceCard}
-            activeOpacity={0.8}
-            onPress={() => router.push('/(patient)/wellness')}
-          >
-            <View style={[styles.serviceIcon, { backgroundColor: '#e8f5e9' }]}>
-              <Salad size={24} color={Colors.success} />
-            </View>
-            <Text style={styles.serviceTitle}>Dosha Assessment</Text>
-            <Text style={styles.serviceDesc}>
-              Dosha-specific meal schedules, herbal guidance, and yoga tips
-            </Text>
-          </TouchableOpacity>
-
-          {/* 4. Prescription Vault */}
+          {/* 3. Prescription Vault */}
           <TouchableOpacity
             style={styles.serviceCard}
             activeOpacity={0.8}
@@ -651,6 +651,48 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
+  },
+  prakritiBanner: {
+    backgroundColor: Colors.surface,
+    borderRadius: 20,
+    padding: 16,
+    gap: 12,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    shadowColor: Colors.ink,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  prakritiTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  prakritiBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.sagePale,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prakritiPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    gap: 6,
+    backgroundColor: Colors.oliveAction,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  prakritiPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.cream,
   },
   pwFeaturedCard: {
     backgroundColor: Colors.surface,

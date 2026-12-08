@@ -87,23 +87,49 @@ export interface Appointment {
   createdAt?: string;
 }
 
+export interface DoctorSlotOption {
+  _id: string;
+  startTime: string;
+  duration?: number;
+  fee?: number;
+  consultationType?: string;
+  sessionType?: string;
+  maxCapacity?: number;
+  remainingCapacity?: number;
+}
+
 export interface CreateBookingPayload {
   doctorId: string;
+  doctorName: string;
+  doctorEmail: string;
+  slotId: string;
+  dateOfAppointment: string;
   patientId: string;
-  patientEmail: string;
-  patientPhone: string;
+  patientEmail?: string;
+  email?: string;
   patientName: string;
-  date: string;
-  timeSlot: string;
-  consultationType: 'Online' | 'In-Person';
-  symptoms?: string;
-  fee: number;
+  patientGender?: string;
+  patientAge?: number | string;
+  patientIllness?: string;
+  meetLink?: string;
+  amountPaid: number;
+  dietPlanRequested?: boolean;
+  dietPlanFee?: number;
 }
 
 export interface DoshaScores {
   vata: number;
   pitta: number;
   kapha: number;
+}
+
+export interface DoshaDetailProfile {
+  title: string;
+  element: string;
+  explanation: string;
+  characteristics: string[];
+  possibleImbalances: string[];
+  lifestyleRecommendations: string[];
 }
 
 export interface DoshaResult {
@@ -116,6 +142,13 @@ export interface DoshaResult {
   };
   lifestyleTips: string[];
   recommendedHerbs: string[];
+  primaryDosha?: string;
+  secondaryDosha?: string | null;
+  thirdDoshaStatus?: string | null;
+  doshaProfile?: {
+    primary?: DoshaDetailProfile;
+    secondary?: DoshaDetailProfile | null;
+  };
 }
 
 export interface MedicalRecordItem {
