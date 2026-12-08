@@ -46,6 +46,7 @@ export const authApi = {
     formData.append('gender', payload.gender);
     formData.append('zipCode', payload.zipCode);
     formData.append('password', payload.password);
+    formData.append('confirmPassword', payload.confirmPassword || payload.password);
 
     if (payload.dob) formData.append('dob', payload.dob);
     if (payload.upiId) formData.append('upiId', payload.upiId);

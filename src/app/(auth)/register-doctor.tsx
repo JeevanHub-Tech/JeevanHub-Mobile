@@ -33,6 +33,13 @@ import { Input } from '../../components/ui/Input';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 
+const COUNTRY_CODES = ['+91', '+1', '+44', '+971'] as const;
+const GENDERS = ['Male', 'Female', 'Others'] as const;
+const MAX_CERT_BYTES = 5 * 1024 * 1024;
+const DOB_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const UPI_REGEX = /^[a-zA-Z0-9.\-_]{1,256}@[a-zA-Z0-9.\-_]{1,64}$/;
+const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
+
 export default function RegisterDoctorScreen() {
   const router = useRouter();
   const { setAuth } = useAuthStore();
@@ -41,18 +48,19 @@ export default function RegisterDoctorScreen() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  const [countryCode, setCountryCode] = useState<string>('+91');
   const [phone, setPhone] = useState('');
   const [dob, setDob] = useState('');
-  const [gender, setGender] = useState('Male');
+  const [gender, setGender] = useState<string>('');
   const [zipCode, setZipCode] = useState('');
 
   // Professional Credentials
   const [registrationNumber, setRegistrationNumber] = useState('');
-  const [specialization, setSpecialization] = useState('Kaya Chikitsa, Panchakarma');
-  const [experience, setExperience] = useState('5');
-  const [education, setEducation] = useState('BAMS, MD (Ayurveda)');
-  const [designation, setDesignation] = useState('Senior Ayurvedic Consultant');
-  const [price, setPrice] = useState('500');
+  const [specialization, setSpecialization] = useState('');
+  const [experience, setExperience] = useState('');
+  const [education, setEducation] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [price, setPrice] = useState('');
   const [upiId, setUpiId] = useState('');
 
   // Certificate Document
@@ -79,6 +87,10 @@ export default function RegisterDoctorScreen() {
 
       if (!result.canceled && result.assets && result.assets[0]) {
         const file = result.assets[0];
+        if (file.size && file.size > MAX_CERT_BYTES) {
+          Alert.alert('File Too Large', 'Registration certificate must be 5 MB or smaller.');
+          return;
+        }
         setCertificateAsset({
           uri: file.uri,
           name: file.name,
@@ -94,29 +106,86 @@ export default function RegisterDoctorScreen() {
   const handleRegister = async () => {
     setErrorMessage(null);
 
-    // Validations
     if (!firstName.trim() || !lastName.trim()) {
       setErrorMessage('Please provide your full first and last name.');
-      return;
-    }
-    if (!registrationNumber.trim()) {
-      setErrorMessage('Ayurvedic Medical Registration Number is required.');
       return;
     }
     if (!email.trim() || !email.includes('@')) {
       setErrorMessage('Please provide a valid email address.');
       return;
     }
-    if (!phone.trim() || phone.trim().length < 10) {
-      setErrorMessage('Please enter a 10-digit mobile number.');
+    const cleanPhone = phone.trim();
+    const cleanZip = zipCode.trim();
+    if (countryCode === '+91') {
+      if (!/^\d{10}$/.test(cleanPhone)) {
+        setErrorMessage('Phone number must be exactly 10 digits for India (+91).');
+        return;
+      }
+      if (!/^\d{6}$/.test(cleanZip)) {
+        setErrorMessage('PIN code must be exactly 6 digits for India (+91).');
+        return;
+      }
+    } else {
+      if (!cleanPhone || !/^\d{7,15}$/.test(cleanPhone)) {
+        setErrorMessage('Please provide a valid phone number.');
+        return;
+      }
+      if (!cleanZip) {
+        setErrorMessage('Please provide your postal / ZIP code.');
+        return;
+      }
+    }
+    const cleanDob = dob.trim();
+    if (!DOB_REGEX.test(cleanDob)) {
+      setErrorMessage('Please enter your Date of Birth in YYYY-MM-DD format.');
+      return;
+    }
+    const [y, m, d] = cleanDob.split('-').map(Number);
+    const dobDate = new Date(Date.UTC(y, m - 1, d));
+    if (
+      isNaN(dobDate.getTime()) ||
+      dobDate.getUTCFullYear() !== y ||
+      dobDate.getUTCMonth() !== m - 1 ||
+      dobDate.getUTCDate() !== d ||
+      dobDate >= new Date()
+    ) {
+      setErrorMessage('Please enter a valid past Date of Birth.');
+      return;
+    }
+    if (!gender) {
+      setErrorMessage('Please select your gender.');
+      return;
+    }
+    if (!registrationNumber.trim()) {
+      setErrorMessage('Ayurvedic Medical Registration Number is required.');
+      return;
+    }
+    if (!education.trim() || !designation.trim() || !specialization.trim()) {
+      setErrorMessage('Degree, Designation, and Specialization(s) are required.');
+      return;
+    }
+    if (experience.trim() === '' || Number(experience) < 0 || !Number.isFinite(Number(experience))) {
+      setErrorMessage('Please enter valid years of clinical experience.');
+      return;
+    }
+    if (price.trim() === '' || Number(price) < 0 || !Number.isFinite(Number(price))) {
+      setErrorMessage('Please enter a valid consultation fee (0 or higher).');
+      return;
+    }
+    if (upiId.trim() && !UPI_REGEX.test(upiId.trim())) {
+      setErrorMessage('Enter a valid UPI ID (e.g. doctor@okicici) or leave it blank.');
       return;
     }
     if (!certificateAsset) {
       setErrorMessage('Ayurvedic degree certificate / registration proof is required.');
       return;
     }
-    if (!password || password.length < 8) {
-      setErrorMessage('Password must be at least 8 characters long.');
+    if (certificateAsset.size && certificateAsset.size > MAX_CERT_BYTES) {
+      setErrorMessage('Registration certificate file must be 5 MB or smaller.');
+      return;
+    }
+    if (!PASSWORD_REGEX.test(password)) {
+      setErrorMessage('Password must be at least 8 characters and include a letter and a number.');
       return;
     }
     if (password !== confirmPassword) {
@@ -131,17 +200,19 @@ export default function RegisterDoctorScreen() {
         lastName: lastName.trim(),
         registrationNumber: registrationNumber.trim(),
         email: email.trim().toLowerCase(),
-        phone: phone.trim(),
-        dob: dob.trim() || undefined,
+        countryCode,
+        phone: cleanPhone,
+        dob: cleanDob,
         gender,
-        zipCode: zipCode.trim(),
-        experience: parseFloat(experience) || 0,
+        zipCode: cleanZip,
+        experience: parseFloat(experience),
         specialization: specialization.trim(),
         education: education.trim(),
         designation: designation.trim(),
-        price: parseFloat(price) || 500,
+        price: parseFloat(price),
         upiId: upiId.trim() || undefined,
         password,
+        confirmPassword,
         certificateUri: certificateAsset.uri,
         certificateFileName: certificateAsset.name,
         certificateMimeType: certificateAsset.mimeType,
@@ -216,36 +287,88 @@ export default function RegisterDoctorScreen() {
               leftIcon={<Mail size={16} color={Colors.inkMuted} />}
             />
 
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Country Code *</Text>
+              <View style={styles.chipRow}>
+                {COUNTRY_CODES.map((code) => (
+                  <TouchableOpacity
+                    key={code}
+                    onPress={() => setCountryCode(code)}
+                    style={[
+                      styles.chip,
+                      countryCode === code && styles.chipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        countryCode === code && styles.chipTextActive,
+                      ]}
+                    >
+                      {code}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
             <Input
-              label="Contact Phone (10 digits) *"
+              label={countryCode === '+91' ? 'Contact Phone (10 digits) *' : 'Contact Phone *'}
               placeholder="e.g. 9876543210"
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
-              maxLength={10}
+              maxLength={countryCode === '+91' ? 10 : 15}
               leftIcon={<Phone size={16} color={Colors.inkMuted} />}
             />
 
             <View style={styles.row}>
               <View style={styles.halfCol}>
                 <Input
-                  label="Date of Birth"
+                  label="Date of Birth *"
                   placeholder="YYYY-MM-DD"
                   value={dob}
                   onChangeText={setDob}
+                  maxLength={10}
                   leftIcon={<Calendar size={16} color={Colors.inkMuted} />}
                 />
               </View>
               <View style={styles.halfCol}>
                 <Input
-                  label="PIN / Zip Code"
+                  label={countryCode === '+91' ? 'PIN Code (6 digits) *' : 'ZIP / Postal Code *'}
                   placeholder="e.g. 110001"
                   value={zipCode}
                   onChangeText={setZipCode}
                   keyboardType="number-pad"
-                  maxLength={6}
+                  maxLength={countryCode === '+91' ? 6 : 10}
                   leftIcon={<MapPin size={16} color={Colors.inkMuted} />}
                 />
+              </View>
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Gender *</Text>
+              <View style={styles.chipRow}>
+                {GENDERS.map((g) => (
+                  <TouchableOpacity
+                    key={g}
+                    onPress={() => setGender(g)}
+                    style={[
+                      styles.chip,
+                      { flex: 1 },
+                      gender === g && styles.chipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        gender === g && styles.chipTextActive,
+                      ]}
+                    >
+                      {g}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
 
@@ -510,5 +633,39 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: Colors.oliveAction,
+  },
+  fieldGroup: {
+    marginBottom: 14,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.inkStrong,
+    marginBottom: 6,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.cream,
+    alignItems: 'center',
+  },
+  chipActive: {
+    backgroundColor: Colors.oliveAction,
+    borderColor: Colors.oliveAction,
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.inkMuted,
+  },
+  chipTextActive: {
+    color: Colors.cream,
   },
 });

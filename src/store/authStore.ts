@@ -39,9 +39,15 @@ export const useAuthStore = create<AuthState>((set) => ({
       await storage.setItem('token', data.token);
       await storage.setItem('role', role);
 
+      const mergedUser: User = {
+        ...data.user,
+        forcePasswordReset:
+          data.forcePasswordReset ?? data.user?.forcePasswordReset ?? false,
+      };
+
       set({
         token: data.token,
-        user: data.user,
+        user: mergedUser,
         role: role,
         isLoading: false,
         error: null,

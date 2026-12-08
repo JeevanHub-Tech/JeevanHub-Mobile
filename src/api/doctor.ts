@@ -1,4 +1,5 @@
 // src/api/doctor.ts
+import { BACKEND_URL } from '../config';
 import { apiClient } from './client';
 import {
   DayOfWeek,
@@ -8,6 +9,19 @@ import {
   PatientDossier,
   SlotItem,
 } from '../types/doctor';
+
+const MAX_CERTIFICATE_BYTES = 10 * 1024 * 1024;
+
+export function normalizeDoctorMediaUrl(url?: string | null): string | null {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  const cleanPath = trimmed.replace(/\\/g, '/').replace(/^\/+/, '');
+  return `${BACKEND_URL}/${cleanPath}`;
+}
 
 export const doctorApi = {
   // ─── Practice & Bookings ───────────────────────────────────────────────────
@@ -205,7 +219,50 @@ export const doctorApi = {
     return response.data;
   },
 
-  async uploadDoctorCertificate(doctorId: string, fileUri: string, fileName?: string, mimeType?: string): Promise<any> {
+  async uploadDoctorProfileImage(
+    doctorId: string,
+    file: { uri: string; name: string; type: string }
+  ): Promise<{ url?: string; message?: string }> {
+    const formData = new FormData();
+    formData.append('image', {
+      uri: file.uri,
+      name: file.name || 'doctor_avatar.jpg',
+      type: file.type || 'image/jpeg',
+    } as any);
+
+    const response = await apiClient.post(`/api/doctors/${doctorId}/profile-image`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return response.data;
+  },
+
+  async uploadDoctorCertificate(
+    doctorId: string,
+    fileUri: string,
+    fileName?: string,
+    mimeType?: string,
+    fileSize?: number
+  ): Promise<any> {
+    if (fileSize && fileSize > MAX_CERTIFICATE_BYTES) {
+      throw new Error('Certificate file size must not exceed 10 MB.');
+    }
+
+    const cleanName = (fileName || 'degree_certificate.jpg').toLowerCase();
+    const cleanMime = (mimeType || '').toLowerCase();
+    const isValidExt = /\.(pdf|jpe?g|png)$/.test(cleanName);
+    const isValidMime =
+      /^image\/(jpeg|jpg|png)$/.test(cleanMime) || cleanMime === 'application/pdf';
+
+    if (cleanMime) {
+      if (!isValidMime && !(cleanMime === 'application/octet-stream' && isValidExt)) {
+        throw new Error('Only PDF, JPG, JPEG, and PNG files are allowed for certificates.');
+      }
+    } else if (!isValidExt) {
+      throw new Error('Only PDF, JPG, JPEG, and PNG files are allowed for certificates.');
+    }
+
     const formData = new FormData();
     formData.append('certificate', {
       uri: fileUri,
@@ -219,6 +276,27 @@ export const doctorApi = {
       },
     });
     return response.data;
+  },
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ message: string; token?: string }> {
+    const response = await apiClient.put('/api/auth/change-password', {
+      currentPassword,
+      newPassword,
+    });
+    return response.data;
+  },
+
+  async getDoctorQrCode(doctorId: string): Promise<{ qrCode: string | null; price?: number }> {
+    const response = await apiClient.get<{ qrCode?: string; price?: number }>(
+      `/api/doctors/${doctorId}/qr-code`
+    );
+    return {
+      qrCode: normalizeDoctorMediaUrl(response.data?.qrCode),
+      price: response.data?.price,
+    };
   },
 
   async getDoctorReviews(doctorEmail: string): Promise<any[]> {

@@ -16,16 +16,26 @@ export interface DoctorProfile {
   firstName: string;
   lastName: string;
   email: string;
+  countryCode?: string;
   phone?: string;
+  registrationNumber?: string;
   specialization: string[];
   designation?: string;
   education?: string;
   college?: string;
   experience?: number;
+  timings?: string;
   price?: number;
   dietPlanFee?: number;
   upiId?: string;
-  profileImage?: string;
+  profileImage?: string | null;
+  certificate?: string | null;
+  qrCode?: string | null;
+  cashfreeBeneficiaryId?: string | null;
+  forcePasswordReset?: boolean;
+  approvalStatus?: 'Pending' | 'Approved' | 'Rejected';
+  dob?: string | null;
+  age?: number | null;
   rating?: number;
   reviewCount?: number;
   gender?: string;
@@ -33,6 +43,15 @@ export interface DoctorProfile {
   zipCode?: string;
   introduction?: string;
   languages?: string[];
+  bankDetails?: {
+    preferredMode?: 'bank_account' | 'upi' | null;
+    accountHolderName?: string | null;
+    accountNumber?: string | null;
+    ifscCode?: string | null;
+    bankName?: string | null;
+    upiId?: string | null;
+    isSubmitted?: boolean;
+  };
   availableSlots?: {
     Monday?: SlotTemplate[];
     Tuesday?: SlotTemplate[];

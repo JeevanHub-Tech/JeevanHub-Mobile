@@ -49,8 +49,13 @@ export default function LoginScreen() {
       console.log(`[AUTH] Attempting login: ${email.trim()} (${role}) -> ${BACKEND_URL}`);
       await login(email.trim(), password, role);
       console.log(`[AUTH] Login succeeded, navigating to: ${role}`);
+      const loggedInUser = useAuthStore.getState().user;
       if (role === 'doctor') {
-        router.replace('/(doctor)');
+        if (loggedInUser?.forcePasswordReset) {
+          router.replace('/(doctor)/profile?tab=security');
+        } else {
+          router.replace('/(doctor)');
+        }
       } else {
         router.replace('/(patient)/(tabs)');
       }

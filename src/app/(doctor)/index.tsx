@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Platform,
   RefreshControl,
@@ -29,6 +30,7 @@ import {
   History,
   Landmark,
   MessageSquareQuote,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Star,
@@ -36,7 +38,7 @@ import {
   Users,
   Video,
 } from 'lucide-react-native';
-import { doctorApi } from '../../api/doctor';
+import { doctorApi, normalizeDoctorMediaUrl } from '../../api/doctor';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 import { DoctorAppointment } from '../../types/doctor';
@@ -125,19 +127,37 @@ export default function DoctorHomeScreen() {
   const isHeroOverdue = activeNextAppointment ? isBookingOverdue(activeNextAppointment) : false;
 
   // ─── Dynamic Onboarding & Clinical Readiness Checks ────────────────────────
-  const isApproved = (profileData?.approvalStatus || user?.approvalStatus) === 'Approved';
+  const approvalStatus = profileData?.approvalStatus || user?.approvalStatus || 'Pending';
+  const isApproved = approvalStatus === 'Approved';
+  const isRejected = approvalStatus === 'Rejected';
+
+  const specVal = profileData?.specialization ?? user?.specialization;
+  const hasValidSpecialization = Array.isArray(specVal)
+    ? specVal.some((s: any) => typeof s === 'string' && s.trim() && s.trim() !== 'Not specified')
+    : Boolean(typeof specVal === 'string' && specVal.trim() && specVal.trim() !== 'Not specified');
+
   const hasProfile = Boolean(
     (profileData?.registrationNumber || user?.registrationNumber) &&
-    (profileData?.specialization || user?.specialization)
+    hasValidSpecialization &&
+    (profileData?.education || user?.education) &&
+    (profileData?.designation || user?.designation)
   );
   const hasCertificate = Boolean(profileData?.certificate || user?.certificate);
-  const hasFees = Number(profileData?.price || user?.price) > 0;
+
   const hasPayout = Boolean(
     profileData?.upiId ||
     user?.upiId ||
+    profileData?.bankDetails?.isSubmitted ||
     profileData?.bankDetails?.accountNumber ||
     user?.bankDetails?.accountNumber
   );
+
+  const rawPrice = profileData?.price ?? user?.price;
+  const rawDietFee = profileData?.dietPlanFee ?? user?.dietPlanFee;
+  const hasFees =
+    Number(rawPrice ?? 0) > 0 ||
+    Number(rawDietFee ?? 0) > 0 ||
+    Boolean(hasPayout && rawPrice === 0);
 
   const slotsObj = profileData?.availableSlots || {};
   const totalSlotsCount = Object.values(slotsObj).reduce(
@@ -165,14 +185,14 @@ export default function DoctorHomeScreen() {
       id: 'fees',
       label: 'Consultation & Diet Fees',
       isDone: hasFees,
-      link: '/(doctor)/profile?tab=fees',
+      link: '/(doctor)/profile?tab=practice',
       actionText: 'Set Fees',
     },
     {
       id: 'payout',
       label: 'Bank Account or UPI Payout',
       isDone: hasPayout,
-      link: '/(doctor)/profile?tab=fees',
+      link: '/(doctor)/profile?tab=practice',
       actionText: 'Connect',
     },
     {
@@ -185,7 +205,9 @@ export default function DoctorHomeScreen() {
   ];
 
   const completedStepsCount = onboardingSteps.filter((s) => s.isDone).length;
-  const allOnboardingComplete = completedStepsCount === onboardingSteps.length && isApproved;
+  const allStepsSubmitted = completedStepsCount === onboardingSteps.length;
+  const allOnboardingComplete = allStepsSubmitted && isApproved;
+  const heroAvatarUrl = normalizeDoctorMediaUrl(profileData?.profileImage || user?.profileImage);
 
   const handleStartCall = (appointment: DoctorAppointment) => {
     router.push(`/consultation/${appointment._id}` as any);
@@ -203,9 +225,17 @@ export default function DoctorHomeScreen() {
         {/* Top Header */}
         <View style={styles.topBar}>
           <View style={styles.headerDoctorInfo}>
-            <View style={styles.headerAvatar}>
-              <Stethoscope size={22} color={Colors.oliveDeep} />
-            </View>
+            <TouchableOpacity
+              style={styles.headerAvatar}
+              onPress={() => router.push('/(doctor)/profile' as any)}
+              activeOpacity={0.8}
+            >
+              {heroAvatarUrl ? (
+                <Image source={{ uri: heroAvatarUrl }} style={styles.headerAvatarImg} />
+              ) : (
+                <Stethoscope size={22} color={Colors.oliveDeep} />
+              )}
+            </TouchableOpacity>
             <View>
               <Text style={styles.greeting}>Ayurvedic Physician</Text>
               <Text style={styles.userName}>{doctorName}</Text>
@@ -235,6 +265,47 @@ export default function DoctorHomeScreen() {
               </View>
             </View>
             <ShieldCheck size={26} color={Colors.success} />
+          </View>
+        ) : isRejected ? (
+          <View style={styles.rejectedCard}>
+            <View style={styles.rejectedHeaderRow}>
+              <ShieldAlert size={20} color={Colors.error} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rejectedTitle}>Verification Rejected — Review Profile</Text>
+                <Text style={styles.rejectedDesc}>
+                  Your credentials were not approved yet. Update your AYUSH registration number or degree certificate to resubmit.
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.rejectedActionBtn}
+              onPress={() => router.push('/(doctor)/profile?tab=certificate' as any)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.rejectedActionText}>Review Credentials</Text>
+              <ChevronRight size={14} color="#ffffff" />
+            </TouchableOpacity>
+          </View>
+        ) : allStepsSubmitted ? (
+          <View style={styles.pendingReviewCard}>
+            <View style={styles.pendingReviewLeft}>
+              <Clock size={22} color="#b45309" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pendingReviewTitle}>
+                  Under Admin Verification (5/5 Steps Submitted)
+                </Text>
+                <Text style={styles.pendingReviewDesc}>
+                  All profile, credential, payout, and availability requirements are complete. You will go live once the AYUSH board approves your application.
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.pendingReviewBtn}
+              onPress={() => router.push('/(doctor)/profile?tab=certificate' as any)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.pendingReviewBtnText}>View Submission</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <View style={styles.onboardingCard}>
@@ -613,6 +684,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: '#d2debe',
+    overflow: 'hidden',
+  },
+  headerAvatarImg: {
+    width: '100%',
+    height: '100%',
   },
   greeting: {
     fontSize: 12,
@@ -686,6 +762,82 @@ const styles = StyleSheet.create({
     color: '#15803d',
     marginTop: 2,
     lineHeight: 15,
+  },
+  rejectedCard: {
+    backgroundColor: '#ffebee',
+    borderWidth: 1,
+    borderColor: '#ef9a9a',
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+  },
+  rejectedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  rejectedTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.error,
+  },
+  rejectedDesc: {
+    fontSize: 11.5,
+    color: '#991b1b',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  rejectedActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: Colors.error,
+    borderRadius: 10,
+    paddingVertical: 9,
+  },
+  rejectedActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  pendingReviewCard: {
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+  },
+  pendingReviewLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  pendingReviewTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#92400e',
+  },
+  pendingReviewDesc: {
+    fontSize: 11.5,
+    color: '#78350f',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  pendingReviewBtn: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#fef3c7',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+  },
+  pendingReviewBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#92400e',
   },
 
   // ─── Onboarding Stepper Card ──────────────────────────────────────────────

@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -25,6 +26,7 @@ import {
   Star,
   User,
 } from 'lucide-react-native';
+import { normalizeDoctorMediaUrl } from '../../../api/doctor';
 import { patientApi } from '../../../api/patient';
 import { Button } from '../../../components/ui/Button';
 import { Colors } from '../../../constants/theme';
@@ -80,9 +82,25 @@ export default function DoctorDetailScreen() {
   }
 
   const doctorName = `Dr. ${doctor.firstName} ${doctor.lastName || ''}`.trim();
-  const fee = doctor.price || 500;
-  const rating = doctor.rating || 4.9;
-  const reviewCount = doctor.reviewCount || 34;
+  const fee = doctor.price !== undefined && doctor.price !== null ? Number(doctor.price) : 0;
+  const ratingText =
+    doctor.rating !== undefined && doctor.rating !== null && Number(doctor.rating) > 0
+      ? Number(doctor.rating).toFixed(1)
+      : 'New';
+  const reviewCount = doctor.reviewCount ?? 0;
+  const experienceText =
+    doctor.experience !== undefined && doctor.experience !== null
+      ? `${doctor.experience}+`
+      : '—';
+  const avatarUrl = normalizeDoctorMediaUrl(doctor.profileImage);
+  const clinicAddress =
+    doctor.address && doctor.address !== 'Not specified'
+      ? `${doctor.address}${doctor.zipCode && doctor.zipCode !== 'Not specified' ? `, ${doctor.zipCode}` : ''}`
+      : '';
+  const languagesList = Array.isArray(doctor.languages) ? doctor.languages.filter(Boolean) : [];
+  const specializationsList = Array.isArray(doctor.specialization)
+    ? doctor.specialization.filter((s) => s && s !== 'Not specified')
+    : [];
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
@@ -99,33 +117,41 @@ export default function DoctorDetailScreen() {
         {/* Profile Header Card */}
         <View style={styles.heroCard}>
           <View style={styles.avatar}>
-            <User size={38} color={Colors.cream} />
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+            ) : (
+              <User size={38} color={Colors.cream} />
+            )}
           </View>
           <View style={styles.nameBadgeRow}>
             <Text style={styles.doctorName}>{doctorName}</Text>
             <CheckCircle2 size={18} color={Colors.success} />
           </View>
-          <Text style={styles.designation}>
-            {doctor.designation || 'Senior Ayurvedic Physician'}
-          </Text>
+          {doctor.designation ? (
+            <Text style={styles.designation}>{doctor.designation}</Text>
+          ) : null}
 
           {/* Specialization Chips */}
-          <View style={styles.specChipsRow}>
-            {doctor.specialization && doctor.specialization.map((spec, i) => (
-              <View key={i} style={styles.specChip}>
-                <Text style={styles.specChipText}>{spec}</Text>
-              </View>
-            ))}
-          </View>
+          {specializationsList.length > 0 && (
+            <View style={styles.specChipsRow}>
+              {specializationsList.map((spec, i) => (
+                <View key={i} style={styles.specChip}>
+                  <Text style={styles.specChipText}>{spec}</Text>
+                </View>
+              ))}
+            </View>
+          )}
 
           {/* Key Stats Row */}
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
               <View style={styles.statIconVal}>
                 <Star size={14} color={Colors.turmericGold} fill={Colors.turmericGold} />
-                <Text style={styles.statVal}>{rating}</Text>
+                <Text style={styles.statVal}>{ratingText}</Text>
               </View>
-              <Text style={styles.statLbl}>{reviewCount} reviews</Text>
+              <Text style={styles.statLbl}>
+                {reviewCount === 1 ? '1 review' : `${reviewCount} reviews`}
+              </Text>
             </View>
 
             <View style={styles.statDivider} />
@@ -133,7 +159,7 @@ export default function DoctorDetailScreen() {
             <View style={styles.statBox}>
               <View style={styles.statIconVal}>
                 <Award size={14} color={Colors.olive} />
-                <Text style={styles.statVal}>{doctor.experience || 10}+</Text>
+                <Text style={styles.statVal}>{experienceText}</Text>
               </View>
               <Text style={styles.statLbl}>Years Exp</Text>
             </View>
@@ -156,40 +182,51 @@ export default function DoctorDetailScreen() {
             <GraduationCap size={18} color={Colors.olive} />
             <Text style={styles.sectionTitle}>Qualifications & Degrees</Text>
           </View>
-          <Text style={styles.degreeText}>{doctor.education || 'BAMS, MD (Ayurveda)'}</Text>
-          {doctor.college && (
+          <Text style={styles.degreeText}>
+            {doctor.education || 'Certified Ayurvedic Practitioner'}
+          </Text>
+          {doctor.college ? (
             <Text style={styles.collegeText}>Institution: {doctor.college}</Text>
-          )}
+          ) : null}
         </View>
 
         {/* Clinical About & Bio */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeader}>
-            <BookOpen size={18} color={Colors.olive} />
-            <Text style={styles.sectionTitle}>About Doctor</Text>
+        {doctor.introduction ? (
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHeader}>
+              <BookOpen size={18} color={Colors.olive} />
+              <Text style={styles.sectionTitle}>About Doctor</Text>
+            </View>
+            <Text style={styles.aboutText}>{doctor.introduction}</Text>
           </View>
-          <Text style={styles.aboutText}>
-            {doctor.introduction ||
-              `${doctorName} is a certified Ayurvedic specialist with over ${doctor.experience || 10} years of clinical expertise treating chronic conditions, digestive imbalances, metabolic disorders, and stress-related ailments through classical Ayurvedic formulations, dietetics, and Panchakarma therapies.`}
-          </Text>
-        </View>
+        ) : null}
 
-        {/* Clinic Location & Languages */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeader}>
-            <MapPin size={18} color={Colors.olive} />
-            <Text style={styles.sectionTitle}>Clinic & Languages</Text>
+        {/* Clinic Location, Timings & Languages */}
+        {(clinicAddress || languagesList.length > 0 || doctor.timings) ? (
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHeader}>
+              <MapPin size={18} color={Colors.olive} />
+              <Text style={styles.sectionTitle}>Clinic & Consultation Details</Text>
+            </View>
+            {clinicAddress ? (
+              <Text style={styles.addressText}>{clinicAddress}</Text>
+            ) : null}
+            {doctor.timings ? (
+              <View style={styles.langRow}>
+                <Clock size={14} color={Colors.inkMuted} />
+                <Text style={styles.langText}>Timings: {doctor.timings}</Text>
+              </View>
+            ) : null}
+            {languagesList.length > 0 ? (
+              <View style={styles.langRow}>
+                <Globe size={14} color={Colors.inkMuted} />
+                <Text style={styles.langText}>
+                  Languages: {languagesList.join(', ')}
+                </Text>
+              </View>
+            ) : null}
           </View>
-          <Text style={styles.addressText}>
-            📍 {doctor.address || 'Ayur Clinic & Wellness Center, New Delhi'}
-          </Text>
-          <View style={styles.langRow}>
-            <Globe size={14} color={Colors.inkMuted} />
-            <Text style={styles.langText}>
-              Languages: {(doctor.languages && doctor.languages.join(', ')) || 'Hindi, English, Sanskrit'}
-            </Text>
-          </View>
-        </View>
+        ) : null}
       </ScrollView>
 
       {/* Floating Bottom Booking Bar */}
@@ -263,6 +300,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   nameBadgeRow: {
     flexDirection: 'row',

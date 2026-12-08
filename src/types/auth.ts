@@ -8,12 +8,13 @@ export interface User {
   firstName: string;
   lastName: string;
   email: string;
+  countryCode?: string;
   phone?: string;
   role: UserRole;
-  profileImage?: string;
+  profileImage?: string | null;
   gender?: string;
   age?: number;
-  dob?: string;
+  dob?: string | null;
   zipCode?: string;
   address?: string;
   // Doctor specific fields
@@ -21,17 +22,23 @@ export interface User {
   specialization?: string[] | string;
   experience?: number;
   education?: string;
+  college?: string;
   designation?: string;
+  timings?: string;
   price?: number;
   dietPlanFee?: number;
-  approvalStatus?: string;
+  approvalStatus?: 'Pending' | 'Approved' | 'Rejected' | string;
   upiId?: string;
-  certificate?: string;
+  certificate?: string | null;
+  qrCode?: string | null;
+  cashfreeBeneficiaryId?: string | null;
+  forcePasswordReset?: boolean;
   languages?: string[];
   introduction?: string;
   rating?: number;
   reviewCount?: number;
   bankDetails?: {
+    preferredMode?: 'bank_account' | 'upi' | null;
     accountHolderName?: string | null;
     accountNumber?: string | null;
     ifscCode?: string | null;
@@ -77,6 +84,7 @@ export interface RegisterDoctorPayload {
   price: number;
   upiId?: string;
   password: string;
+  confirmPassword?: string;
   certificateUri?: string;
   certificateFileName?: string;
   certificateMimeType?: string;

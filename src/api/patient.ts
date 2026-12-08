@@ -47,9 +47,19 @@ export const patientApi = {
   },
 
   async getDoctorById(id: string): Promise<DoctorProfile> {
-    const response = await apiClient.get<any>(`/api/doctors/getDoctorById/${id}`);
-    const data = response.data;
-    return data.doctor || data.data || data;
+    try {
+      const response = await apiClient.get<any>(`/api/doctors/publicDoctors/${id}`);
+      const data = response.data;
+      return data.doctor || data.data || data;
+    } catch {
+      const fallback = await apiClient.get<any>('/api/doctors/publicDoctors');
+      const list = Array.isArray(fallback.data) ? fallback.data : fallback.data?.doctors || [];
+      const found = list.find((d: DoctorProfile) => d._id === id);
+      if (found) return found;
+      const privateRes = await apiClient.get<any>(`/api/doctors/getDoctorById/${id}`);
+      const priv = privateRes.data;
+      return priv.doctor || priv.data || priv;
+    }
   },
 
   async getDoctorSlots(doctorId: string, dateStr: string): Promise<any> {
