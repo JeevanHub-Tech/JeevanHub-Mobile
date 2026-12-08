@@ -7,13 +7,13 @@ import {
   Modal,
   Platform,
   RefreshControl,
-  SafeAreaView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   Calendar,
@@ -422,7 +422,7 @@ export default function AppointmentsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
@@ -507,7 +507,7 @@ export default function AppointmentsScreen() {
               {activeTab === 'upcoming' && (
                 <TouchableOpacity
                   style={styles.newConsultBtn}
-                  onPress={() => router.push('/(patient)/doctors')}
+                  onPress={() => router.push('/(patient)/(tabs)/doctors')}
                   activeOpacity={0.8}
                 >
                   <PlusCircle size={16} color={Colors.cream} />

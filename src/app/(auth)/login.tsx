@@ -1,9 +1,9 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
 // src/app/(auth)/login.tsx
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -52,7 +52,7 @@ export default function LoginScreen() {
       if (role === 'doctor') {
         router.replace('/(doctor)');
       } else {
-        router.replace('/(patient)');
+        router.replace('/(patient)/(tabs)');
       }
     } catch (err: any) {
       console.error('[AUTH] Login error:', err?.message || err);
@@ -71,7 +71,7 @@ export default function LoginScreen() {
   const displayError = localError || error;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}

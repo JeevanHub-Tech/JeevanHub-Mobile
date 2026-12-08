@@ -450,7 +450,7 @@ export default function PatientProfileScreen() {
 
             {/* Quick Link to Medical Vault */}
             <TouchableOpacity
-              onPress={() => router.push('/(patient)/records')}
+              onPress={() => router.push('/(patient)/(tabs)/records')}
               style={styles.vaultCard}
               activeOpacity={0.8}
             >

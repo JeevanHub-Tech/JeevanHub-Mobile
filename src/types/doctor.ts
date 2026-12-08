@@ -62,6 +62,14 @@ export interface DoctorAppointment {
   patientName?: string;
   patientPhone?: string;
   patientEmail?: string;
+  patientAge?: number;
+  patientGender?: string;
+  dietPlanRequested?: boolean;
+  dietPlanFee?: number;
+  dietPlanStatus?: string;
+  amountPaid?: number;
+  paymentStatus?: string;
+  isPaid?: boolean;
   date: string; // YYYY-MM-DD
   time: string; // HH:mm
   dateOfAppointment?: string;
@@ -72,9 +80,11 @@ export interface DoctorAppointment {
   fee: number;
   notes?: string;
   symptoms?: string;
+  patientIllness?: string;
   meetingLink?: string;
   meetLink?: string;
   dailyRoomUrl?: string;
+  diagnosis?: string;
   rating?: number | null;
   review?: string;
   recommendedSupplements?: PrescribedSupplement[];
@@ -84,6 +94,7 @@ export interface DoctorAppointment {
 export interface MedicineCatalogItem {
   _id: string;
   name: string;
+  brand?: string;
   category?: string;
   price?: number;
   description?: string;

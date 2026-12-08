@@ -41,7 +41,7 @@ export default function EntryScreen() {
   }
 
   // Patient portal (default)
-  return <Redirect href="/(patient)" />;
+  return <Redirect href="/(patient)/(tabs)" />;
 }
 
 const styles = StyleSheet.create({
