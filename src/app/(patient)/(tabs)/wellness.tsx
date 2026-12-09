@@ -3,14 +3,15 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
   Award,
@@ -432,6 +433,7 @@ const CATEGORIES: QuizCategory[] = [
 
 export default function WellnessScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<DoshaResult | null>(null);
 
@@ -562,7 +564,7 @@ export default function WellnessScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={Colors.olive} />
           <Text style={styles.loadingText}>Loading Ayurvedic profile...</Text>
@@ -572,13 +574,13 @@ export default function WellnessScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView ref={scrollRef} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Prakriti & Dosha Wellness</Text>
+          <Text style={styles.headerTitle}>{t('wellness.title')}</Text>
           <Text style={styles.headerSubtitle}>
-            Traditional Ayurvedic constitutional assessment & personalized Ahara-Vihara
+            {t('wellness.subtitle')}
           </Text>
         </View>
 

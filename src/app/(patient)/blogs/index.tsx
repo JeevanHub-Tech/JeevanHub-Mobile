@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   BookOpen,
@@ -49,6 +50,7 @@ const TABS: Array<{ id: ContentTab; label: string }> = [
 
 export default function BlogsVideosScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const [blogs, setBlogs] = useState<BlogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -246,7 +248,7 @@ export default function BlogsVideosScreen() {
           <ArrowLeft size={20} color={Colors.inkStrong} />
         </TouchableOpacity>
 
-        <Text style={styles.navTitle}>Blogs & Videos</Text>
+        <Text style={styles.navTitle}>{t('wellness.blogsTitle')}</Text>
 
         <View style={styles.countBadge}>
           <Text style={styles.countBadgeText}>{filteredBlogs.length}</Text>

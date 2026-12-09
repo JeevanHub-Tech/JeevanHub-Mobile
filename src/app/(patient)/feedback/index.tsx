@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   Calendar,
@@ -36,6 +37,7 @@ type FeedbackTab = 'consultations' | 'orders';
 
 export default function PatientFeedbackScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState<FeedbackTab>('consultations');
@@ -149,7 +151,7 @@ export default function PatientFeedbackScreen() {
         <TouchableOpacity style={styles.navBackBtn} onPress={() => router.back()}>
           <ArrowLeft size={20} color={Colors.inkStrong} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>Feedback & Reviews</Text>
+        <Text style={styles.navTitle}>{t('wellness.feedbackTitle')}</Text>
         <View style={{ width: 40 }} />
       </View>
 

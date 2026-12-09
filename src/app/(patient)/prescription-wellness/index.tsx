@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -33,6 +34,7 @@ import { PrescribedMedicinesTab } from '../../../components/wellness/PrescribedM
 import { WeeklyMealPlannerTab } from '../../../components/wellness/WeeklyMealPlannerTab';
 import { YogaLifestyleSection } from '../../../components/wellness/YogaLifestyleSection';
 import { Colors, Shadows } from '../../../constants/theme';
+import { getCurrentLanguage, setAppLanguage } from '../../../i18n';
 import { useAuthStore } from '../../../store/authStore';
 import type {
   Appointment,
@@ -49,15 +51,16 @@ import {
 
 type PwTab = 'medicines' | 'diet' | 'yoga' | 'guidance';
 
-const TAB_DEFS: Array<{ id: PwTab; label: string; Icon: typeof Pill }> = [
-  { id: 'diet', label: 'Meal Plan', Icon: Salad },
-  { id: 'medicines', label: 'Medicines', Icon: Pill },
-  { id: 'yoga', label: 'Yoga & Lifestyle', Icon: HeartPulse },
-  { id: 'guidance', label: 'Cooking & Avoid', Icon: Leaf },
+const TAB_DEFS: Array<{ id: PwTab; labelKey: string; Icon: typeof Pill }> = [
+  { id: 'diet', labelKey: 'wellness.mealPlan', Icon: Salad },
+  { id: 'medicines', labelKey: 'wellness.medicines', Icon: Pill },
+  { id: 'yoga', labelKey: 'wellness.yogaLifestyle', Icon: HeartPulse },
+  { id: 'guidance', labelKey: 'wellness.cookingAvoid', Icon: Leaf },
 ];
 
 export default function PrescriptionWellnessScreen() {
   const router = useRouter();
+  const { t, i18n } = useTranslation();
   const params = useLocalSearchParams<{ tab?: string }>();
   const { user } = useAuthStore();
 
@@ -70,7 +73,11 @@ export default function PrescriptionWellnessScreen() {
       : 'diet';
 
   const [activeTab, setActiveTab] = useState<PwTab>(initialTab);
-  const [lang, setLang] = useState<'en' | 'hi'>('en');
+  const [lang, setLang] = useState<'en' | 'hi'>(getCurrentLanguage());
+
+  useEffect(() => {
+    setLang(i18n.language?.startsWith('hi') ? 'hi' : 'en');
+  }, [i18n.language]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -263,11 +270,15 @@ export default function PrescriptionWellnessScreen() {
           <ArrowLeft size={20} color={Colors.inkStrong} />
         </TouchableOpacity>
         <Text style={styles.navTitle} numberOfLines={1}>
-          Prescription & Wellness
+          {t('wellness.pwHubTitle')}
         </Text>
         <TouchableOpacity
           style={styles.langToggle}
-          onPress={() => setLang((prev) => (prev === 'en' ? 'hi' : 'en'))}
+          onPress={() => {
+            const next = lang === 'en' ? 'hi' : 'en';
+            setLang(next);
+            void setAppLanguage(next);
+          }}
           activeOpacity={0.8}
         >
           <Languages size={14} color={Colors.oliveDeep} />
@@ -311,10 +322,10 @@ export default function PrescriptionWellnessScreen() {
                   )}
                 </View>
                 <Text style={styles.tileAction}>
-                  {doshaComplete ? 'View Quiz' : 'Start Quiz'}
+                  {doshaComplete ? t('wellness.viewQuiz') : t('wellness.startQuiz')}
                 </Text>
               </View>
-              <Text style={styles.tileTitle}>Prakriti Dosha</Text>
+              <Text style={styles.tileTitle}>{t('wellness.prakritiDosha')}</Text>
               <Text
                 style={[
                   styles.tileStatus,
@@ -348,10 +359,10 @@ export default function PrescriptionWellnessScreen() {
                   )}
                 </View>
                 <Text style={styles.tileAction}>
-                  {profileFilled ? 'Edit' : 'Fill Now'}
+                  {profileFilled ? t('common.edit') : t('wellness.fillNow')}
                 </Text>
               </View>
-              <Text style={styles.tileTitle}>Wellness Profile</Text>
+              <Text style={styles.tileTitle}>{t('wellness.wellnessProfile')}</Text>
               <Text
                 style={[
                   styles.tileStatus,
@@ -393,8 +404,8 @@ export default function PrescriptionWellnessScreen() {
                 )}
                 <Text style={styles.generateBtnText}>
                   {generating
-                    ? 'Generating Diet & Yoga Plan...'
-                    : 'Generate AI Diet & Yoga Plan'}
+                    ? t('common.loading')
+                    : t('wellness.generatePlan')}
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -412,7 +423,7 @@ export default function PrescriptionWellnessScreen() {
                       <RefreshCw size={14} color={Colors.oliveDeep} />
                     )}
                     <Text style={styles.regenBtnText}>
-                      {generating ? 'Regenerating...' : 'Regenerate Plan'}
+                      {generating ? t('common.loading') : t('wellness.regeneratePlan')}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
@@ -424,7 +435,7 @@ export default function PrescriptionWellnessScreen() {
                   activeOpacity={0.85}
                 >
                   <Trash2 size={14} color={Colors.error} />
-                  <Text style={styles.deleteBtnText}>Delete Plan</Text>
+                  <Text style={styles.deleteBtnText}>{t('wellness.deletePlan')}</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -437,7 +448,7 @@ export default function PrescriptionWellnessScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tabsScroll}
         >
-          {TAB_DEFS.map(({ id, label, Icon }) => {
+          {TAB_DEFS.map(({ id, labelKey, Icon }) => {
             const active = activeTab === id;
             return (
               <TouchableOpacity
@@ -451,7 +462,7 @@ export default function PrescriptionWellnessScreen() {
                   color={active ? '#ffffff' : Colors.oliveDeep}
                 />
                 <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {label}
+                  {t(labelKey)}
                 </Text>
               </TouchableOpacity>
             );

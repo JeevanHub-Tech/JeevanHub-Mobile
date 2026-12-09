@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   Bot,
@@ -36,6 +37,7 @@ const QUICK_PROMPTS = [
 
 export default function SanjeevaniChatScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const flatListRef = useRef<FlatList>(null);
 
@@ -124,7 +126,7 @@ export default function SanjeevaniChatScreen() {
           </TouchableOpacity>
           <View style={styles.headerTitleWrap}>
             <View style={styles.onlineTitleRow}>
-              <Text style={styles.headerTitle}>Sanjeevani AI</Text>
+              <Text style={styles.headerTitle}>{t('wellness.sanjeevaniTitle')}</Text>
               <View style={styles.onlineDot} />
             </View>
             <Text style={styles.headerSubtitle}>Pure Ayurveda • Clinical Companion</Text>

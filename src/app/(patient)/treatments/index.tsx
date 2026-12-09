@@ -1,5 +1,6 @@
 // src/app/(patient)/treatments/index.tsx
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   FlatList,
   Image,
@@ -35,6 +36,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { Colors, Shadows } from '../../../constants/theme';
+import { getCurrentLanguage, setAppLanguage } from '../../../i18n';
 import {
   getCategoryDisplayName,
   getTreatmentData,
@@ -104,7 +106,12 @@ function renderCategoryIcon(icon: TreatmentIconName, color: string, size = 24) {
 
 export default function TreatmentsDirectoryScreen() {
   const router = useRouter();
-  const [lang, setLang] = useState<TreatmentLanguage>('en');
+  const { i18n } = useTranslation();
+  const [lang, setLang] = useState<TreatmentLanguage>(getCurrentLanguage());
+
+  useEffect(() => {
+    setLang(i18n.language?.startsWith('hi') ? 'hi' : 'en');
+  }, [i18n.language]);
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredCategories = useMemo(() => {
@@ -209,7 +216,11 @@ export default function TreatmentsDirectoryScreen() {
 
         <TouchableOpacity
           style={styles.langToggle}
-          onPress={() => setLang((prev) => (prev === 'en' ? 'hi' : 'en'))}
+          onPress={() => {
+            const next: TreatmentLanguage = lang === 'en' ? 'hi' : 'en';
+            setLang(next);
+            void setAppLanguage(next);
+          }}
           activeOpacity={0.8}
           accessibilityLabel="Switch language"
         >

@@ -1,5 +1,5 @@
 // src/app/(patient)/blogs/[id].tsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -28,6 +28,7 @@ import {
   VideoWatchCard,
 } from '../../../components/blog/BlogRichContent';
 import { Colors, Shadows } from '../../../constants/theme';
+import { getCurrentLanguage } from '../../../i18n';
 import { BlogItem, BlogTranslation } from '../../../types/patient';
 import {
   extractBlogVideos,
@@ -57,6 +58,26 @@ export default function BlogDetailScreen() {
   const [translatedData, setTranslatedData] = useState<BlogTranslation | null>(
     initialCached?.translations?.hi || null
   );
+  const autoAppliedHindiRef = useRef(false);
+
+  useEffect(() => {
+    if (autoAppliedHindiRef.current) return;
+    if (getCurrentLanguage() !== 'hi' || !blogId) return;
+    autoAppliedHindiRef.current = true;
+    if (translatedData) {
+      setShowTranslated(true);
+      return;
+    }
+    setIsTranslating(true);
+    patientApi
+      .translateBlog(blogId, 'hi')
+      .then((translated) => {
+        setTranslatedData(translated);
+        setShowTranslated(true);
+      })
+      .catch(() => {})
+      .finally(() => setIsTranslating(false));
+  }, [blogId, translatedData]);
 
   useEffect(() => {
     if (!blogId) {
@@ -80,6 +101,9 @@ export default function BlogDetailScreen() {
         }));
         if (fresh?.translations?.hi) {
           setTranslatedData(fresh.translations.hi);
+          if (getCurrentLanguage() === 'hi') {
+            setShowTranslated(true);
+          }
         }
         setError(null);
       })
