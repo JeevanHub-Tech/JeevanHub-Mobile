@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
+import { useTranslation } from 'react-i18next';
 import {
   Award,
   Calendar,
@@ -29,6 +30,7 @@ import {
 } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
 import { Button } from '../../components/ui/Button';
+import { DatePickerField } from '../../components/ui/DatePickerField';
 import { Input } from '../../components/ui/Input';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
@@ -42,6 +44,7 @@ const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
 
 export default function RegisterDoctorScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { setAuth } = useAuthStore();
 
   // Personal
@@ -243,7 +246,7 @@ export default function RegisterDoctorScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.card}>
-            <Text style={styles.heading}>Ayurvedic Practitioner Registration</Text>
+            <Text style={styles.heading}>{t('auth.createDoctorTitle')}</Text>
             <Text style={styles.subheading}>
               Join the JeevanHub clinical network. Provide your medical credentials and practice information.
             </Text>
@@ -255,12 +258,12 @@ export default function RegisterDoctorScreen() {
             )}
 
             {/* Section 1: Personal Details */}
-            <Text style={styles.sectionTitle}>1. Personal Information</Text>
+            <Text style={styles.sectionTitle}>1. {t('patientProfile.personalInfo')}</Text>
 
             <View style={styles.row}>
               <View style={styles.halfCol}>
                 <Input
-                  label="First Name *"
+                  label={`${t('patientProfile.firstName')} *`}
                   placeholder="e.g. Aarav"
                   value={firstName}
                   onChangeText={setFirstName}
@@ -269,7 +272,7 @@ export default function RegisterDoctorScreen() {
               </View>
               <View style={styles.halfCol}>
                 <Input
-                  label="Last Name *"
+                  label={`${t('patientProfile.lastName')} *`}
                   placeholder="e.g. Verma"
                   value={lastName}
                   onChangeText={setLastName}
@@ -278,7 +281,7 @@ export default function RegisterDoctorScreen() {
             </View>
 
             <Input
-              label="Email Address *"
+              label={`${t('auth.emailLabel')} *`}
               placeholder="e.g. dr.verma@example.com"
               value={email}
               onChangeText={setEmail}
@@ -324,13 +327,13 @@ export default function RegisterDoctorScreen() {
 
             <View style={styles.row}>
               <View style={styles.halfCol}>
-                <Input
+                <DatePickerField
                   label="Date of Birth *"
-                  placeholder="YYYY-MM-DD"
+                  placeholder="Select DOB"
                   value={dob}
-                  onChangeText={setDob}
-                  maxLength={10}
-                  leftIcon={<Calendar size={16} color={Colors.inkMuted} />}
+                  onChange={setDob}
+                  maximumDate={new Date()}
+                  defaultFallbackDate={new Date(1990, 0, 1, 12, 0, 0)}
                 />
               </View>
               <View style={styles.halfCol}>
@@ -471,7 +474,7 @@ export default function RegisterDoctorScreen() {
             <Text style={styles.sectionTitle}>4. Account Security</Text>
 
             <Input
-              label="Password (min 8 characters) *"
+              label={`${t('auth.passwordLabel')} *`}
               placeholder="Create strong password"
               value={password}
               onChangeText={setPassword}
@@ -480,7 +483,7 @@ export default function RegisterDoctorScreen() {
             />
 
             <Input
-              label="Confirm Password *"
+              label={`${t('auth.confirmPassword')} *`}
               placeholder="Re-enter password"
               value={confirmPassword}
               onChangeText={setConfirmPassword}
@@ -490,7 +493,7 @@ export default function RegisterDoctorScreen() {
 
             {/* Submit Button */}
             <Button
-              title="Register as Ayurvedic Doctor"
+              title={t('auth.createDoctorBtn')}
               onPress={handleRegister}
               loading={loading}
               size="lg"
@@ -499,9 +502,9 @@ export default function RegisterDoctorScreen() {
 
             {/* Link back */}
             <View style={styles.footerRow}>
-              <Text style={styles.footerText}>Already registered? </Text>
+              <Text style={styles.footerText}>{t('auth.alreadyHaveAccount')}</Text>
               <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
-                <Text style={styles.footerLink}>Doctor Sign In</Text>
+                <Text style={styles.footerLink}>{t('auth.signInLink')}</Text>
               </TouchableOpacity>
             </View>
           </View>

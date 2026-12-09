@@ -1,6 +1,7 @@
 // src/store/authStore.ts
 import { create } from 'zustand';
 import { authApi } from '../api/auth';
+import { loadRuntimeBackendUrl } from '../config';
 import { User, UserRole } from '../types/auth';
 import { storage } from '../utils/storage';
 
@@ -10,6 +11,7 @@ interface AuthState {
   role: UserRole | null;
   isLoading: boolean;
   isBootstrapping: boolean;
+  bootstrapNetworkError: string | null;
   error: string | null;
 
   // Actions
@@ -28,6 +30,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   role: null,
   isLoading: false,
   isBootstrapping: true,
+  bootstrapNetworkError: null,
   error: null,
 
   clearError: () => set({ error: null }),
@@ -101,28 +104,48 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   bootstrap: async () => {
+    set({ bootstrapNetworkError: null });
     try {
+      await loadRuntimeBackendUrl();
       const token = await storage.getItem('token');
+      const savedRole = (await storage.getItem('role')) as UserRole | null;
       if (token) {
-        const user = await authApi.getCurrentUser();
-        set({
-          token,
-          user,
-          role: user.role,
-          isBootstrapping: false,
-        });
-        return;
+        try {
+          const user = await authApi.getCurrentUser();
+          set({
+            token,
+            user,
+            role: user.role,
+            isBootstrapping: false,
+            bootstrapNetworkError: null,
+          });
+          return;
+        } catch (err: any) {
+          if (err?.status === 401 || err?.status === 403) {
+            await storage.removeItem('token');
+            await storage.removeItem('role');
+          } else {
+            // Preserve valid token across transient offline/cold-start launches
+            set({
+              token,
+              user: null,
+              role: savedRole || null,
+              isBootstrapping: false,
+              bootstrapNetworkError: err?.message || 'Unable to verify session right now.',
+            });
+            return;
+          }
+        }
       }
     } catch (e) {
-      // Token expired or invalid
-      await storage.removeItem('token');
-      await storage.removeItem('role');
+      console.warn('Bootstrap error:', e);
     }
     set({
       token: null,
       user: null,
       role: null,
       isBootstrapping: false,
+      bootstrapNetworkError: null,
     });
   },
 }));

@@ -1,26 +1,37 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 // src/app/(auth)/login.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Leaf, Lock, Mail } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
+import { Leaf, Lock, Mail, Server } from 'lucide-react-native';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { LanguageToggle } from '../../components/ui/LanguageToggle';
 import { RoleToggle } from '../../components/ui/RoleToggle';
-import { BACKEND_URL } from '../../config';
+import {
+  DEFAULT_BACKEND_URL,
+  getBackendUrl,
+  loadRuntimeBackendUrl,
+  setRuntimeBackendUrl,
+} from '../../config';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 import { UserRole } from '../../types/auth';
 
 export default function LoginScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const { login, isLoading, error, clearError } = useAuthStore();
 
@@ -28,6 +39,35 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [serverUrl, setServerUrl] = useState(getBackendUrl());
+  const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [serverInput, setServerInput] = useState(getBackendUrl());
+
+  useEffect(() => {
+    loadRuntimeBackendUrl().then((resolved) => {
+      setServerUrl(resolved);
+      setServerInput(resolved);
+    });
+  }, []);
+
+  const handleSaveServerUrl = async () => {
+    try {
+      const next = await setRuntimeBackendUrl(serverInput);
+      setServerUrl(next);
+      setServerInput(next);
+      setServerModalOpen(false);
+      Alert.alert('Server Updated', `App will connect to:\n${next}`);
+    } catch (err: any) {
+      Alert.alert('Invalid URL', err?.message || 'Enter a valid http:// or https:// URL.');
+    }
+  };
+
+  const handleResetServerUrl = async () => {
+    const next = await setRuntimeBackendUrl(null);
+    setServerUrl(next);
+    setServerInput(next);
+    setServerModalOpen(false);
+  };
 
   const handleRoleChange = (newRole: 'patient' | 'doctor') => {
     setRole(newRole);
@@ -46,7 +86,7 @@ export default function LoginScreen() {
     }
 
     try {
-      console.log(`[AUTH] Attempting login: ${email.trim()} (${role}) -> ${BACKEND_URL}`);
+      console.log(`[AUTH] Attempting login: ${email.trim()} (${role}) -> ${getBackendUrl()}`);
       await login(email.trim(), password, role);
       console.log(`[AUTH] Login succeeded, navigating to: ${role}`);
       const loggedInUser = useAuthStore.getState().user;
@@ -86,22 +126,27 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {/* Top Language Switcher Row */}
+          <View style={styles.langRow}>
+            <LanguageToggle />
+          </View>
+
           {/* Header Branding */}
           <View style={styles.header}>
             <View style={styles.logoBadge}>
               <Leaf size={28} color={Colors.cream} />
             </View>
-            <Text style={styles.brandTitle}>JeevanHub</Text>
+            <Text style={styles.brandTitle}>{t('auth.brandTitle')}</Text>
             <Text style={styles.tagline}>
-              Ayurvedic Healthcare & Clinical Consultations
+              {t('auth.brandTagline')}
             </Text>
           </View>
 
           {/* Form Card */}
           <View style={styles.card}>
-            <Text style={styles.welcomeText}>Welcome Back</Text>
+            <Text style={styles.welcomeText}>{t('auth.welcomeBack')}</Text>
             <Text style={styles.instructionText}>
-              Select your role to sign into your account
+              {t('auth.selectRoleDesc')}
             </Text>
             {/* Role Switcher */}
             <RoleToggle selectedRole={role} onSelectRole={handleRoleChange} />
@@ -115,7 +160,7 @@ export default function LoginScreen() {
 
             {/* Inputs */}
             <Input
-              label="Email Address"
+              label={t('auth.emailLabel')}
               placeholder={`e.g. ${role}@example.com`}
               value={email}
               onChangeText={(text) => {
@@ -132,8 +177,8 @@ export default function LoginScreen() {
             />
 
             <Input
-              label="Password"
-              placeholder="Enter your password"
+              label={t('auth.passwordLabel')}
+              placeholder="••••••••"
               value={password}
               onChangeText={(text) => {
                 setPassword(text);
@@ -151,12 +196,12 @@ export default function LoginScreen() {
               onPress={() => router.push('/(auth)/forgot-password')}
               style={styles.forgotPasswordContainer}
             >
-              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+              <Text style={styles.forgotPasswordText}>{t('auth.forgotPassword')}</Text>
             </TouchableOpacity>
 
             {/* Sign In Button */}
             <Button
-              title={`Sign In as ${role === 'patient' ? 'Patient' : 'Doctor'}`}
+              title={role === 'patient' ? t('auth.signInPatient') : t('auth.signInDoctor')}
               onPress={handleLogin}
               loading={isLoading}
               size="lg"
@@ -165,21 +210,77 @@ export default function LoginScreen() {
 
             {/* Register Link */}
             <View style={styles.footerContainer}>
-              <Text style={styles.footerText}>Don't have an account yet? </Text>
+              <Text style={styles.footerText}>{t('auth.noAccount')}</Text>
               <TouchableOpacity onPress={navigateToRegister}>
                 <Text style={styles.registerLink}>
-                  Sign Up as {role === 'patient' ? 'Patient' : 'Doctor'}
+                  {role === 'patient' ? t('auth.signUpPatient') : t('auth.signUpDoctor')}
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* Server Connection Indicator */}
-          <Text style={styles.serverIndicatorText}>
-            Server: {BACKEND_URL}
-          </Text>
+          {/* Server Connection Indicator (Tap to configure QA/Staging server) */}
+          <TouchableOpacity
+            onPress={() => {
+              setServerInput(serverUrl);
+              setServerModalOpen(true);
+            }}
+            style={styles.serverIndicatorBtn}
+            activeOpacity={0.75}
+          >
+            <Server size={12} color={Colors.inkMuted} />
+            <Text style={styles.serverIndicatorText}>
+              {t('auth.serverLabel', { url: serverUrl })}
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={serverModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setServerModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Backend Server URL</Text>
+            <Text style={styles.modalDesc}>
+              Set your hosted HTTPS URL or local LAN IP (e.g. http://192.168.1.10:5000) for testing.
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              value={serverInput}
+              onChangeText={setServerInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              placeholder={DEFAULT_BACKEND_URL}
+              placeholderTextColor={Colors.inkLight}
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalResetBtn}
+                onPress={handleResetServerUrl}
+              >
+                <Text style={styles.modalResetText}>Reset</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setServerModalOpen(false)}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalSaveBtn}
+                onPress={handleSaveServerUrl}
+              >
+                <Text style={styles.modalSaveText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -200,6 +301,11 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: 24,
+  },
+  langRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginBottom: 8,
   },
   logoBadge: {
     width: 60,
@@ -292,11 +398,93 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.oliveAction,
   },
+  serverIndicatorBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 18,
+    paddingVertical: 6,
+  },
   serverIndicatorText: {
     fontSize: 11,
     color: Colors.inkMuted,
     textAlign: 'center',
-    marginTop: 18,
-    opacity: 0.7,
+    opacity: 0.85,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.inkStrong,
+    marginBottom: 6,
+  },
+  modalDesc: {
+    fontSize: 12,
+    color: Colors.inkMuted,
+    lineHeight: 17,
+    marginBottom: 12,
+  },
+  modalInput: {
+    backgroundColor: Colors.cream,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: Colors.inkStrong,
+    marginBottom: 14,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  modalResetBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: Colors.sagePale,
+  },
+  modalResetText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
+  },
+  modalCancelBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  modalCancelText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.inkMuted,
+  },
+  modalSaveBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: Colors.oliveAction,
+  },
+  modalSaveText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });

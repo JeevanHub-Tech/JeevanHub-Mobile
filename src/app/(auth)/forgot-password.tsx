@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { KeyRound, Lock, Mail } from 'lucide-react-native';
 import { apiClient } from '../../api/client';
 import { Button } from '../../components/ui/Button';
@@ -22,6 +23,7 @@ import { UserRole } from '../../types/auth';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const [role, setRole] = useState<'patient' | 'doctor'>('patient');
   const [step, setStep] = useState<'request' | 'verify'>('request');
@@ -115,7 +117,7 @@ export default function ForgotPasswordScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.card}>
-            <Text style={styles.heading}>Reset Your Password</Text>
+            <Text style={styles.heading}>{t('auth.resetPasswordTitle')}</Text>
             <Text style={styles.subheading}>
               {step === 'request'
                 ? 'Enter your registered email and role to receive a verification OTP.'
@@ -133,7 +135,7 @@ export default function ForgotPasswordScreen() {
                 <RoleToggle selectedRole={role} onSelectRole={setRole} />
 
                 <Input
-                  label="Registered Email Address"
+                  label={t('auth.emailLabel')}
                   placeholder="e.g. yourname@example.com"
                   value={email}
                   onChangeText={setEmail}
@@ -143,7 +145,7 @@ export default function ForgotPasswordScreen() {
                 />
 
                 <Button
-                  title="Send Verification OTP"
+                  title={t('auth.sendOtpBtn')}
                   onPress={handleRequestOTP}
                   loading={loading}
                   size="lg"
@@ -163,7 +165,7 @@ export default function ForgotPasswordScreen() {
                 />
 
                 <Input
-                  label="New Password (min 8 characters)"
+                  label={t('patientProfile.newPassword')}
                   placeholder="Create new password"
                   value={newPassword}
                   onChangeText={setNewPassword}
@@ -172,7 +174,7 @@ export default function ForgotPasswordScreen() {
                 />
 
                 <Input
-                  label="Confirm New Password"
+                  label={t('patientProfile.confirmNewPassword')}
                   placeholder="Re-enter new password"
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
@@ -181,7 +183,7 @@ export default function ForgotPasswordScreen() {
                 />
 
                 <Button
-                  title="Update Password"
+                  title={t('auth.updatePasswordBtn')}
                   onPress={handleResetPassword}
                   loading={loading}
                   size="lg"
@@ -199,7 +201,7 @@ export default function ForgotPasswordScreen() {
 
             <View style={styles.footerRow}>
               <TouchableOpacity onPress={() => router.replace('/(auth)/login')}>
-                <Text style={styles.footerLink}>Back to Login</Text>
+                <Text style={styles.footerLink}>{t('auth.backToLogin')}</Text>
               </TouchableOpacity>
             </View>
           </View>

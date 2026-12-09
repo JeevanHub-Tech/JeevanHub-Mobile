@@ -12,15 +12,18 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Lock, Mail, Phone, User, Calendar, MapPin } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
+import { Lock, Mail, Phone, User, MapPin } from 'lucide-react-native';
 import { authApi } from '../../api/auth';
 import { Button } from '../../components/ui/Button';
+import { DatePickerField } from '../../components/ui/DatePickerField';
 import { Input } from '../../components/ui/Input';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 
 export default function RegisterPatientScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { setAuth } = useAuthStore();
 
   const [firstName, setFirstName] = useState('');
@@ -104,7 +107,7 @@ export default function RegisterPatientScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.card}>
-            <Text style={styles.heading}>Create Patient Account</Text>
+            <Text style={styles.heading}>{t('auth.createPatientTitle')}</Text>
             <Text style={styles.subheading}>
               Join JeevanHub to consult certified Ayurvedic doctors, access personalized diet and yoga regimens, and track your wellness.
             </Text>
@@ -119,7 +122,7 @@ export default function RegisterPatientScreen() {
             <View style={styles.row}>
               <View style={styles.halfCol}>
                 <Input
-                  label="First Name *"
+                  label={`${t('patientProfile.firstName')} *`}
                   placeholder="e.g. Ramesh"
                   value={firstName}
                   onChangeText={setFirstName}
@@ -128,7 +131,7 @@ export default function RegisterPatientScreen() {
               </View>
               <View style={styles.halfCol}>
                 <Input
-                  label="Last Name *"
+                  label={`${t('patientProfile.lastName')} *`}
                   placeholder="e.g. Sharma"
                   value={lastName}
                   onChangeText={setLastName}
@@ -138,7 +141,7 @@ export default function RegisterPatientScreen() {
 
             {/* Email & Phone */}
             <Input
-              label="Email Address *"
+              label={`${t('auth.emailLabel')} *`}
               placeholder="e.g. ramesh@gmail.com"
               value={email}
               onChangeText={setEmail}
@@ -148,7 +151,7 @@ export default function RegisterPatientScreen() {
             />
 
             <Input
-              label="Phone Number (10 digits) *"
+              label={`${t('patientProfile.phone')} (10 digits) *`}
               placeholder="e.g. 9876543210"
               value={phone}
               onChangeText={setPhone}
@@ -160,17 +163,17 @@ export default function RegisterPatientScreen() {
             {/* Date of Birth & Zip Code */}
             <View style={styles.row}>
               <View style={styles.halfCol}>
-                <Input
-                  label="Date of Birth"
-                  placeholder="YYYY-MM-DD"
+                <DatePickerField
+                  label={t('patientProfile.dob')}
+                  placeholder={t('patientProfile.dobTap')}
                   value={dob}
-                  onChangeText={setDob}
-                  leftIcon={<Calendar size={16} color={Colors.inkMuted} />}
+                  onChange={setDob}
+                  maximumDate={new Date()}
                 />
               </View>
               <View style={styles.halfCol}>
                 <Input
-                  label="PIN / Zip Code *"
+                  label={`${t('patientProfile.pinCode')} *`}
                   placeholder="e.g. 110001"
                   value={zipCode}
                   onChangeText={setZipCode}
@@ -183,9 +186,9 @@ export default function RegisterPatientScreen() {
 
             {/* Gender Selector Chips */}
             <View style={styles.fieldGroup}>
-              <Text style={styles.label}>Gender *</Text>
+              <Text style={styles.label}>{t('patientProfile.gender')} *</Text>
               <View style={styles.genderRow}>
-                {['Male', 'Female', 'Other'].map((g) => (
+                {['Male', 'Female', 'Others'].map((g) => (
                   <TouchableOpacity
                     key={g}
                     onPress={() => setGender(g)}
@@ -200,7 +203,11 @@ export default function RegisterPatientScreen() {
                         gender === g && styles.genderChipTextActive,
                       ]}
                     >
-                      {g}
+                      {g === 'Male'
+                        ? t('common.gender.male')
+                        : g === 'Female'
+                          ? t('common.gender.female')
+                          : t('common.gender.others')}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -209,7 +216,7 @@ export default function RegisterPatientScreen() {
 
             {/* Passwords */}
             <Input
-              label="Password (min 8 characters) *"
+              label={`${t('auth.passwordLabel')} *`}
               placeholder="Choose a strong password"
               value={password}
               onChangeText={setPassword}
@@ -218,7 +225,7 @@ export default function RegisterPatientScreen() {
             />
 
             <Input
-              label="Confirm Password *"
+              label={`${t('auth.confirmPassword')} *`}
               placeholder="Re-enter password"
               value={confirmPassword}
               onChangeText={setConfirmPassword}
@@ -228,7 +235,7 @@ export default function RegisterPatientScreen() {
 
             {/* Submit Button */}
             <Button
-              title="Create My Account"
+              title={t('auth.createPatientBtn')}
               onPress={handleRegister}
               loading={loading}
               size="lg"
@@ -237,9 +244,9 @@ export default function RegisterPatientScreen() {
 
             {/* Already have account */}
             <View style={styles.footerRow}>
-              <Text style={styles.footerText}>Already have an account? </Text>
+              <Text style={styles.footerText}>{t('auth.alreadyHaveAccount')}</Text>
               <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
-                <Text style={styles.footerLink}>Sign In</Text>
+                <Text style={styles.footerLink}>{t('auth.signInLink')}</Text>
               </TouchableOpacity>
             </View>
           </View>
