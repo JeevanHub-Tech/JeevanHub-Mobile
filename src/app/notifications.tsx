@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   Bell,
@@ -32,6 +33,7 @@ import { AppNotification } from '../types/notification';
 
 export default function NotificationsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const isDoctor = user?.role === 'doctor';
 
@@ -140,7 +142,7 @@ export default function NotificationsScreen() {
           <ArrowLeft size={20} color={Colors.oliveDeep} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Notifications</Text>
+          <Text style={styles.headerTitle}>{t('wellness.notificationsTitle')}</Text>
           <Text style={styles.headerSubtitle}>
             {unreadCount > 0 ? `${unreadCount} unread update${unreadCount === 1 ? '' : 's'}` : 'All caught up'}
           </Text>

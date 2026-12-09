@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   ArrowLeft,
@@ -38,6 +39,7 @@ type TimeFilter = 'all' | 'today' | 'week' | 'month';
 
 export default function DoctorAppointmentHistoryScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [statusTab, setStatusTab] = useState<HistoryStatusTab>('completed');
@@ -133,7 +135,7 @@ export default function DoctorAppointmentHistoryScreen() {
           <ArrowLeft size={20} color={Colors.oliveDeep} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.headerTitle}>Appointment History</Text>
+          <Text style={styles.headerTitle}>{t('doctorScreens.historyTitle')}</Text>
           <Text style={styles.headerSubtitle}>
             Past consultations & payment verification archive
           </Text>
@@ -156,7 +158,7 @@ export default function DoctorAppointmentHistoryScreen() {
               statusTab === 'completed' && styles.statusTabBtnTextActive,
             ]}
           >
-            Completed & Confirmed
+            {t('doctorScreens.completedConfirmed')}
           </Text>
         </TouchableOpacity>
 
@@ -174,7 +176,7 @@ export default function DoctorAppointmentHistoryScreen() {
               statusTab === 'denied' && styles.statusTabBtnTextActive,
             ]}
           >
-            Denied / Cancelled
+            {t('doctorScreens.deniedCancelled')}
           </Text>
         </TouchableOpacity>
       </View>

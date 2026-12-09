@@ -264,20 +264,31 @@ export default function PatientDossierScreen() {
                   </Text>
                 )}
 
-                {/* OCR Medicines */}
-                {rec.ocr?.medicines && rec.ocr.medicines.length > 0 && (
-                  <View style={styles.ocrBox}>
-                    <Text style={styles.ocrHeading}>OCR Extracted Medicines:</Text>
-                    {rec.ocr.medicines.map((med, mIdx) => (
-                      <View key={mIdx} style={styles.medRow}>
-                        <Pill size={12} color={Colors.oliveDeep} />
-                        <Text style={styles.medName}>
-                          {med.name} {med.dosage ? `(${med.dosage})` : ''}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
+                {/* Verified or OCR Medicines */}
+                {(() => {
+                  const verifiedMeds = (rec as any).patientVerification?.medicines;
+                  const meds =
+                    Array.isArray(verifiedMeds) && verifiedMeds.length > 0
+                      ? verifiedMeds
+                      : rec.ocr?.medicines || [];
+                  if (meds.length === 0) return null;
+                  const isVerified = (rec as any).patientVerification?.status === 'submitted';
+                  return (
+                    <View style={styles.ocrBox}>
+                      <Text style={styles.ocrHeading}>
+                        {isVerified ? 'Patient-Verified Medicines:' : 'OCR Extracted Medicines:'}
+                      </Text>
+                      {meds.map((med: any, mIdx: number) => (
+                        <View key={mIdx} style={styles.medRow}>
+                          <Pill size={12} color={Colors.oliveDeep} />
+                          <Text style={styles.medName}>
+                            {med.name} {med.dosage ? `(${med.dosage})` : ''}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })()}
               </View>
             ))
           )}

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   BookOpen,
@@ -28,6 +29,7 @@ import { useAuthStore } from '../../store/authStore';
 
 export default function DoctorBlogsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [blogs, setBlogs] = useState<any[]>([]);
@@ -97,7 +99,7 @@ export default function DoctorBlogsScreen() {
           <ArrowLeft size={20} color={Colors.oliveDeep} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.headerTitle}>My Health Blogs</Text>
+          <Text style={styles.headerTitle}>{t('doctorScreens.blogsTitle')}</Text>
           <Text style={styles.headerSubtitle}>
             Ayurvedic articles & educational guidance
           </Text>

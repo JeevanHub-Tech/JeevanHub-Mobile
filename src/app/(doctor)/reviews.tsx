@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   ChevronDown,
@@ -25,6 +26,7 @@ import { useAuthStore } from '../../store/authStore';
 
 export default function DoctorReviewsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [reviews, setReviews] = useState<any[]>([]);
@@ -77,7 +79,9 @@ export default function DoctorReviewsScreen() {
           reviews.reduce((sum, r) => sum + Number(r.rating || r.stars || 5), 0) /
           reviews.length
         ).toFixed(1)
-      : (user?.rating || 4.9).toString();
+      : user?.rating && Number(user.rating) > 0
+        ? Number(user.rating).toFixed(1)
+        : 'New';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -91,7 +95,7 @@ export default function DoctorReviewsScreen() {
           <ArrowLeft size={20} color={Colors.oliveDeep} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.headerTitle}>Patient Reviews</Text>
+          <Text style={styles.headerTitle}>{t('doctorScreens.reviewsTitle')}</Text>
           <Text style={styles.headerSubtitle}>
             Verified consultations & clinical feedback
           </Text>
@@ -120,7 +124,7 @@ export default function DoctorReviewsScreen() {
               ))}
             </View>
             <Text style={styles.ratingCountText}>
-              Based on {reviews.length || 24} patient consults
+              {t('doctorScreens.basedOnConsults', { count: reviews.length })}
             </Text>
           </View>
         </View>

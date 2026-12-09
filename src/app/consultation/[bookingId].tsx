@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import * as WebBrowser from 'expo-web-browser';
 import {
   ArrowLeft,
@@ -37,6 +38,7 @@ import { useAuthStore } from '../../store/authStore';
 
 export default function ConsultationRoomScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const { user } = useAuthStore();
   const isDoctor = user?.role === 'doctor';
@@ -122,13 +124,16 @@ export default function ConsultationRoomScreen() {
   };
 
   const handleSaveBackupLink = async () => {
-    if (!backupLinkValue.trim()) return;
+    const raw = backupLinkValue.trim();
+    if (!raw) return;
+    const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     setSavingLink(true);
     try {
       await apiClient.put(`/api/bookings/update/meet-link/${bookingId}`, {
-        meetLink: backupLinkValue.trim(),
+        meetLink: normalizedUrl,
       });
-      setRoomUrl(backupLinkValue.trim());
+      setBackupLinkValue(normalizedUrl);
+      setRoomUrl(normalizedUrl);
       setEditingLink(false);
       Alert.alert('Saved', 'Meeting link updated successfully.');
     } catch (err: any) {
@@ -194,7 +199,7 @@ export default function ConsultationRoomScreen() {
           <ArrowLeft size={20} color={Colors.cream} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Ayurvedic Tele-Consultation</Text>
+          <Text style={styles.headerTitle}>{t('doctorScreens.consultRoomTitle')}</Text>
           <Text style={styles.headerSubtitle}>Encrypted Clinical Session</Text>
         </View>
         <View style={styles.statusPill}>
@@ -229,7 +234,7 @@ export default function ConsultationRoomScreen() {
           >
             <Video size={20} color={Colors.cream} />
             <Text style={styles.joinBtnText}>
-              {sessionActive ? 'Re-open Video Room' : 'Launch Video Room'}
+              {sessionActive ? t('doctorScreens.reopenVideo') : t('doctorScreens.launchVideo')}
             </Text>
           </TouchableOpacity>
 
@@ -295,7 +300,7 @@ export default function ConsultationRoomScreen() {
                   activeOpacity={0.8}
                 >
                   <FileText size={18} color={Colors.oliveDeep} />
-                  <Text style={styles.toolBtnText}>View Dossier</Text>
+                  <Text style={styles.toolBtnText}>{t('doctorScreens.viewDossier')}</Text>
                 </TouchableOpacity>
               )}
 
@@ -306,7 +311,7 @@ export default function ConsultationRoomScreen() {
                   activeOpacity={0.8}
                 >
                   <FileEdit size={18} color={Colors.oliveDeep} />
-                  <Text style={styles.toolBtnText}>Prescribe Meds</Text>
+                  <Text style={styles.toolBtnText}>{t('doctorScreens.prescribeMeds')}</Text>
                 </TouchableOpacity>
               )}
             </View>

@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as WebBrowser from 'expo-web-browser';
@@ -61,6 +62,8 @@ import {
   X,
 } from 'lucide-react-native';
 import { doctorApi, normalizeDoctorMediaUrl } from '../../api/doctor';
+import { DatePickerField } from '../../components/ui/DatePickerField';
+import { LanguageToggle } from '../../components/ui/LanguageToggle';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 
@@ -133,6 +136,7 @@ function computeAgeFromDob(dobStr: string): number | null {
 }
 
 export default function DoctorProfileScreen() {
+  const { t } = useTranslation();
   const { user, logout, updateUser, updateToken } = useAuthStore();
   const params = useLocalSearchParams<{ tab?: string }>();
   const [activeTab, setActiveTab] = useState<ProfileTab>('personal');
@@ -835,10 +839,11 @@ export default function DoctorProfileScreen() {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.headerTitle}>Practitioner Profile</Text>
-            <Text style={styles.headerSubtitle}>License credentials & practice settings</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{t('doctorProfile.title')}</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>{t('doctorProfile.subtitle')}</Text>
           </View>
+          <LanguageToggle compact />
         </View>
         <View style={styles.loadingState}>
           <ActivityIndicator size="large" color={Colors.oliveAction} />
@@ -852,10 +857,11 @@ export default function DoctorProfileScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       {/* Top Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Practitioner Profile</Text>
-          <Text style={styles.headerSubtitle}>License credentials & practice settings</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle} numberOfLines={1}>{t('doctorProfile.title')}</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>{t('doctorProfile.subtitle')}</Text>
         </View>
+        <LanguageToggle compact />
       </View>
 
       <KeyboardAvoidingView
@@ -1009,7 +1015,7 @@ export default function DoctorProfileScreen() {
           >
             <User size={13} color={activeTab === 'personal' ? Colors.cream : Colors.oliveDeep} />
             <Text style={[styles.tabLabel, activeTab === 'personal' && styles.tabLabelActive]}>
-              Personal
+              {t('doctorProfile.personal')}
             </Text>
           </TouchableOpacity>
 
@@ -1021,7 +1027,7 @@ export default function DoctorProfileScreen() {
           >
             <DollarSign size={13} color={activeTab === 'practice' ? Colors.cream : Colors.oliveDeep} />
             <Text style={[styles.tabLabel, activeTab === 'practice' && styles.tabLabelActive]}>
-              Fees & Payout
+              {t('doctorProfile.feesAndPayout')}
             </Text>
           </TouchableOpacity>
 
@@ -1033,7 +1039,7 @@ export default function DoctorProfileScreen() {
           >
             <Award size={13} color={activeTab === 'certificate' ? Colors.cream : Colors.oliveDeep} />
             <Text style={[styles.tabLabel, activeTab === 'certificate' && styles.tabLabelActive]}>
-              Certificate
+              {t('doctorProfile.certificate')}
             </Text>
           </TouchableOpacity>
 
@@ -1045,7 +1051,7 @@ export default function DoctorProfileScreen() {
           >
             <Lock size={13} color={activeTab === 'security' ? Colors.cream : Colors.oliveDeep} />
             <Text style={[styles.tabLabel, activeTab === 'security' && styles.tabLabelActive]}>
-              Security
+              {t('doctorProfile.security')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1069,7 +1075,7 @@ export default function DoctorProfileScreen() {
                   activeOpacity={0.8}
                 >
                   <X size={13} color={Colors.inkStrong} />
-                  <Text style={styles.cancelChipText}>Cancel</Text>
+                  <Text style={styles.cancelChipText}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
@@ -1078,14 +1084,14 @@ export default function DoctorProfileScreen() {
                   activeOpacity={0.8}
                 >
                   <Edit3 size={13} color={Colors.oliveDeep} />
-                  <Text style={styles.editChipText}>Edit</Text>
+                  <Text style={styles.editChipText}>{t('common.edit')}</Text>
                 </TouchableOpacity>
               )}
             </View>
 
             <View style={styles.formRow}>
               <View style={styles.halfCol}>
-                <Text style={styles.inputLabel}>First Name *</Text>
+                <Text style={styles.inputLabel}>{t('patientProfile.firstName')} *</Text>
                 <View style={[styles.inputWrap, !isEditingPersonal && styles.disabledInput]}>
                   <TextInput
                     style={styles.textInput}
@@ -1274,24 +1280,20 @@ export default function DoctorProfileScreen() {
                 </View>
               </View>
               <View style={styles.halfCol}>
-                <View style={styles.dobLabelRow}>
-                  <Text style={styles.inputLabel}>Date of Birth</Text>
-                  {computedAge !== null && (
-                    <Text style={styles.computedAgeBadge}>{computedAge} yrs</Text>
-                  )}
-                </View>
-                <View style={[styles.inputWrap, !isEditingPersonal && styles.disabledInput]}>
-                  <Calendar size={16} color={Colors.inkMuted} />
-                  <TextInput
-                    style={styles.textInput}
-                    value={dob}
-                    onChangeText={setDob}
-                    editable={isEditingPersonal}
-                    placeholder="YYYY-MM-DD"
-                    maxLength={10}
-                    placeholderTextColor={Colors.inkMuted}
-                  />
-                </View>
+                <DatePickerField
+                  label="Date of Birth"
+                  value={dob}
+                  onChange={setDob}
+                  placeholder="Select DOB"
+                  disabled={!isEditingPersonal}
+                  maximumDate={new Date()}
+                  defaultFallbackDate={new Date(1988, 0, 1, 12, 0, 0)}
+                  rightBadge={
+                    computedAge !== null ? (
+                      <Text style={styles.computedAgeBadge}>{computedAge} yrs</Text>
+                    ) : undefined
+                  }
+                />
               </View>
             </View>
 
@@ -1395,7 +1397,7 @@ export default function DoctorProfileScreen() {
                   onPress={handleCancelPersonal}
                   disabled={savingPersonal}
                 >
-                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                  <Text style={styles.cancelBtnText}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.saveBtn, { flex: 1, marginTop: 0 }, savingPersonal && styles.btnDisabled]}
@@ -1407,7 +1409,7 @@ export default function DoctorProfileScreen() {
                   ) : (
                     <>
                       <Save size={16} color={Colors.cream} />
-                      <Text style={styles.saveBtnText}>Save Personal Profile</Text>
+                      <Text style={styles.saveBtnText}>{t('doctorProfile.saveChanges')}</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -1468,7 +1470,7 @@ export default function DoctorProfileScreen() {
                 ) : (
                   <>
                     <Save size={16} color={Colors.cream} />
-                    <Text style={styles.saveBtnText}>Save Fee Settings</Text>
+                    <Text style={styles.saveBtnText}>{t('doctorProfile.saveFeesPayout')}</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1845,7 +1847,7 @@ export default function DoctorProfileScreen() {
         {activeTab === 'security' && (
           <View style={styles.sectionCard}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Change Password</Text>
+              <Text style={styles.sectionTitle}>{t('doctorProfile.changePassword')}</Text>
               <Text style={styles.sectionDesc}>Update your practitioner login password</Text>
             </View>
 
@@ -1943,7 +1945,7 @@ export default function DoctorProfileScreen() {
               ) : (
                 <>
                   <Lock size={16} color={Colors.cream} />
-                  <Text style={styles.saveBtnText}>Update Password</Text>
+                  <Text style={styles.saveBtnText}>{t('auth.updatePasswordBtn')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -1953,7 +1955,7 @@ export default function DoctorProfileScreen() {
         {/* Bottom Sign Out */}
         <TouchableOpacity style={styles.logoutBtn} onPress={handleSignOut}>
           <LogOut size={16} color={Colors.error} />
-          <Text style={styles.logoutText}>Sign Out of Practice</Text>
+          <Text style={styles.logoutText}>{t('common.signOut')}</Text>
         </TouchableOpacity>
       </ScrollView>
       </KeyboardAvoidingView>

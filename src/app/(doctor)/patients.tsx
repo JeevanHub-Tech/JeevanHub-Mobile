@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   Calendar,
   ChevronRight,
@@ -40,6 +41,7 @@ interface PatientSummary {
 
 export default function DoctorPatientsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const [patients, setPatients] = useState<PatientSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -125,7 +127,7 @@ export default function DoctorPatientsScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Patient Roster</Text>
+        <Text style={styles.headerTitle}>{t('doctorScreens.patientsTitle')}</Text>
         <Text style={styles.headerSubtitle}>
           Clinical history, Ayurvedic Dosha assessments, and medical vaults
         </Text>

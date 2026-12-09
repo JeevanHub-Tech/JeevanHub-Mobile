@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   Calendar,
@@ -39,6 +40,7 @@ type AnalyticsTab = 'payments' | 'gender' | 'age' | 'monthly' | 'ratings';
 
 export default function DoctorAnalyticsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [activeTab, setActiveTab] = useState<AnalyticsTab>('payments');
@@ -172,7 +174,7 @@ export default function DoctorAnalyticsScreen() {
           <ArrowLeft size={20} color={Colors.oliveDeep} />
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.headerTitle}>Practice Analytics</Text>
+          <Text style={styles.headerTitle}>{t('doctorScreens.analyticsTitle')}</Text>
           <Text style={styles.headerSubtitle}>Performance, payments & patient statistics</Text>
         </View>
       </View>

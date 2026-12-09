@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   Calendar,
   CheckCircle,
@@ -47,6 +48,7 @@ type SegmentTab = 'today' | 'upcoming' | 'completed';
 
 export default function DoctorAppointmentsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ tab?: string }>();
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<SegmentTab>('today');
@@ -166,7 +168,7 @@ export default function DoctorAppointmentsScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Consultations Queue</Text>
+        <Text style={styles.headerTitle}>{t('doctorScreens.appointmentsTitle')}</Text>
         <Text style={styles.headerSubtitle}>
           Manage clinical appointments, video calls, and visit summaries
         </Text>
@@ -194,7 +196,7 @@ export default function DoctorAppointmentsScreen() {
           activeOpacity={0.7}
         >
           <Text style={[styles.tabText, activeTab === 'today' && styles.tabTextActive]}>
-            Today
+            {t('doctorScreens.today')}
           </Text>
         </TouchableOpacity>
 
@@ -204,7 +206,7 @@ export default function DoctorAppointmentsScreen() {
           activeOpacity={0.7}
         >
           <Text style={[styles.tabText, activeTab === 'upcoming' && styles.tabTextActive]}>
-            Upcoming
+            {t('doctorScreens.upcoming')}
           </Text>
         </TouchableOpacity>
 
@@ -214,7 +216,7 @@ export default function DoctorAppointmentsScreen() {
           activeOpacity={0.7}
         >
           <Text style={[styles.tabText, activeTab === 'completed' && styles.tabTextActive]}>
-            Completed
+            {t('doctorScreens.completed')}
           </Text>
         </TouchableOpacity>
       </View>

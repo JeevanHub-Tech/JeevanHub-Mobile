@@ -2,6 +2,7 @@
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   CalendarDays,
   Clock,
@@ -28,6 +29,7 @@ const TabIconWithPill = ({ icon: Icon, focused, color }: TabIconProps) => (
 );
 
 export default function DoctorLayout() {
+  const { t } = useTranslation();
   return (
     <Tabs
       screenOptions={{
@@ -43,7 +45,7 @@ export default function DoctorLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Practice',
+          title: t('tabs.practice'),
           tabBarIcon: ({ color, focused }) => (
             <TabIconWithPill icon={LayoutDashboard} focused={focused} color={color} />
           ),
@@ -54,7 +56,7 @@ export default function DoctorLayout() {
       <Tabs.Screen
         name="appointments"
         options={{
-          title: 'Consults',
+          title: t('tabs.consults'),
           tabBarIcon: ({ color, focused }) => (
             <TabIconWithPill icon={CalendarDays} focused={focused} color={color} />
           ),
@@ -65,7 +67,7 @@ export default function DoctorLayout() {
       <Tabs.Screen
         name="slots"
         options={{
-          title: 'Slots',
+          title: t('tabs.slots'),
           tabBarIcon: ({ color, focused }) => (
             <TabIconWithPill icon={Clock} focused={focused} color={color} />
           ),
@@ -76,7 +78,7 @@ export default function DoctorLayout() {
       <Tabs.Screen
         name="patients"
         options={{
-          title: 'Patients',
+          title: t('tabs.patients'),
           tabBarIcon: ({ color, focused }) => (
             <TabIconWithPill icon={Users} focused={focused} color={color} />
           ),
@@ -87,7 +89,7 @@ export default function DoctorLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
+          title: t('tabs.profile'),
           tabBarIcon: ({ color, focused }) => (
             <TabIconWithPill icon={UserCheck} focused={focused} color={color} />
           ),

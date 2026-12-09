@@ -1,6 +1,7 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 // src/app/(doctor)/slots.tsx
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
@@ -25,6 +26,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { doctorApi } from '../../api/doctor';
+import { DatePickerField } from '../../components/ui/DatePickerField';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 import { DayOfWeek, SlotItem } from '../../types/doctor';
@@ -54,6 +56,7 @@ const QUICK_TIMES = [
 ];
 
 export default function DoctorSlotsScreen() {
+  const { t } = useTranslation();
   const { user } = useAuthStore();
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('Monday');
   const [slotsMap, setSlotsMap] = useState<Record<string, SlotItem[]>>({});
@@ -206,7 +209,7 @@ export default function DoctorSlotsScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>Availability Slots</Text>
+          <Text style={styles.headerTitle}>{t('doctorScreens.slotsTitle')}</Text>
           <Text style={styles.headerSubtitle}>Configure your recurring clinical hours</Text>
         </View>
         <TouchableOpacity
@@ -498,14 +501,13 @@ export default function DoctorSlotsScreen() {
               Marking a date as cancelled removes all slots for that day and prevents new bookings.
             </Text>
 
-            <Text style={styles.inputLabel}>Date (YYYY-MM-DD)</Text>
-            <TextInput
-              style={styles.textInput}
+            <DatePickerField
+              label="Leave / Cancellation Date"
               value={cancelDate}
-              onChangeText={setCancelDate}
-              placeholder={new Date().toISOString().split('T')[0]}
-              placeholderTextColor={Colors.inkMuted}
-              autoCapitalize="none"
+              onChange={setCancelDate}
+              placeholder="Select date"
+              minimumDate={new Date()}
+              defaultFallbackDate={new Date()}
             />
 
             <Text style={[styles.inputLabel, { marginTop: 14 }]}>Reason for Leave (Optional)</Text>

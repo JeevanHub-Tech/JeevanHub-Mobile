@@ -1,5 +1,5 @@
 // src/api/doctor.ts
-import { BACKEND_URL } from '../config';
+import { getBackendUrl } from '../config';
 import { apiClient } from './client';
 import {
   DayOfWeek,
@@ -20,7 +20,7 @@ export function normalizeDoctorMediaUrl(url?: string | null): string | null {
     return trimmed;
   }
   const cleanPath = trimmed.replace(/\\/g, '/').replace(/^\/+/, '');
-  return `${BACKEND_URL}/${cleanPath}`;
+  return `${getBackendUrl()}/${cleanPath}`;
 }
 
 export const doctorApi = {

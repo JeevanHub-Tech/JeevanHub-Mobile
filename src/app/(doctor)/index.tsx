@@ -13,7 +13,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   ArrowRight,
@@ -40,6 +41,8 @@ import {
   Video,
 } from 'lucide-react-native';
 import { doctorApi, normalizeDoctorMediaUrl } from '../../api/doctor';
+import { notificationApi } from '../../api/notification';
+import { LanguageToggle } from '../../components/ui/LanguageToggle';
 import { Colors } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 import { DoctorAppointment } from '../../types/doctor';
@@ -57,15 +60,26 @@ import {
 } from '../../utils/bookingHelpers';
 
 export default function DoctorHomeScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const { user, logout, updateUser } = useAuthStore();
   const doctorName = user ? `Dr. ${user.firstName} ${user.lastName || ''}`.trim() : 'Doctor';
 
   const [bookings, setBookings] = useState<DoctorAppointment[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
-  const [averageRating, setAverageRating] = useState('4.8');
+  const [averageRating, setAverageRating] = useState('—');
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const loadUnreadNotifications = async () => {
+    try {
+      const items = await notificationApi.getNotifications();
+      setUnreadNotifications(items.filter((n) => !n.isRead).length);
+    } catch {
+      // Non-blocking badge fetch
+    }
+  };
 
   const fetchDashboardData = async () => {
     if (!user?.id) {
@@ -79,7 +93,14 @@ export default function DoctorHomeScreen() {
       ]);
       setBookings(bookingsRes || []);
       setProfileData(profileRes || null);
-      if (profileRes) updateUser(profileRes);
+      if (profileRes) {
+        updateUser(profileRes);
+        if (profileRes.rating && Number(profileRes.rating) > 0) {
+          setAverageRating(Number(profileRes.rating).toFixed(1));
+        }
+      }
+
+      loadUnreadNotifications();
 
       if (user?.email) {
         doctorApi.getDoctorReviews(user.email).then((revs) => {
@@ -89,6 +110,12 @@ export default function DoctorHomeScreen() {
               revs.length
             ).toFixed(1);
             setAverageRating(avg);
+          } else {
+            setAverageRating(
+              profileRes?.rating && Number(profileRes.rating) > 0
+                ? Number(profileRes.rating).toFixed(1)
+                : 'New'
+            );
           }
         }).catch(() => {});
       }
@@ -103,6 +130,12 @@ export default function DoctorHomeScreen() {
   useEffect(() => {
     fetchDashboardData();
   }, [user?.id]);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      if (user?.id) loadUnreadNotifications();
+    }, [user?.id])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -238,19 +271,20 @@ export default function DoctorHomeScreen() {
               )}
             </TouchableOpacity>
             <View>
-              <Text style={styles.greeting}>Ayurvedic Physician</Text>
+              <Text style={styles.greeting}>{t('doctorHome.roleSubtitle')}</Text>
               <Text style={styles.userName}>{doctorName}</Text>
             </View>
           </View>
 
           <View style={styles.topBarActions}>
+            <LanguageToggle compact />
             <TouchableOpacity
               onPress={() => router.push('/notifications' as any)}
               style={styles.notifBtn}
               activeOpacity={0.7}
             >
               <Bell size={20} color={Colors.oliveDeep} />
-              <View style={styles.notifDot} />
+              {unreadNotifications > 0 ? <View style={styles.notifDot} /> : null}
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -270,9 +304,9 @@ export default function DoctorHomeScreen() {
             <View style={styles.liveBannerLeft}>
               <View style={styles.liveBadgeDot} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.liveBannerTitle}>Practice Is Live & Visible to Patients</Text>
+                <Text style={styles.liveBannerTitle}>{t('doctorHome.liveTitle')}</Text>
                 <Text style={styles.liveBannerDesc}>
-                  All onboarding requirements verified • Your profile and slots are active in search.
+                  {t('doctorHome.liveDesc')}
                 </Text>
               </View>
             </View>
@@ -304,7 +338,7 @@ export default function DoctorHomeScreen() {
               <Clock size={22} color="#b45309" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.pendingReviewTitle}>
-                  Under Admin Verification (5/5 Steps Submitted)
+                  {t('doctorHome.underReviewTitle')}
                 </Text>
                 <Text style={styles.pendingReviewDesc}>
                   All profile, credential, payout, and availability requirements are complete. You will go live once the AYUSH board approves your application.
@@ -329,7 +363,7 @@ export default function DoctorHomeScreen() {
                     Onboarding Setup: {completedStepsCount} of {onboardingSteps.length} Complete
                   </Text>
                 </View>
-                <Text style={styles.onboardingTitle}>Required Practice Setup</Text>
+                <Text style={styles.onboardingTitle}>{t('doctorHome.onboardingTitle')}</Text>
                 <Text style={styles.onboardingDesc}>
                   Complete these steps to activate patient bookings and appear in the AYUSH directory:
                 </Text>
@@ -392,7 +426,7 @@ export default function DoctorHomeScreen() {
               <Text style={styles.statNumber}>{todayCompleted.length}</Text>
               <ChevronRight size={13} color={Colors.inkMuted} />
             </View>
-            <Text style={styles.statLabel}>Today's Visits</Text>
+            <Text style={styles.statLabel}>{t('doctorHome.todayVisits')}</Text>
           </TouchableOpacity>
 
           {/* 2. Today's Upcoming Queue */}
@@ -405,7 +439,7 @@ export default function DoctorHomeScreen() {
               <Text style={styles.statNumber}>{todayQueue.length}</Text>
               <ChevronRight size={13} color={Colors.inkMuted} />
             </View>
-            <Text style={styles.statLabel}>In Queue</Text>
+            <Text style={styles.statLabel}>{t('doctorHome.inQueue')}</Text>
           </TouchableOpacity>
 
           {/* 3. Patient Rating */}
@@ -421,7 +455,7 @@ export default function DoctorHomeScreen() {
               </View>
               <ChevronRight size={13} color={Colors.inkMuted} />
             </View>
-            <Text style={styles.statLabel}>Rating</Text>
+            <Text style={styles.statLabel}>{t('doctorHome.rating')}</Text>
           </TouchableOpacity>
 
           {/* 4. Consultation Visit Fee */}
@@ -431,10 +465,10 @@ export default function DoctorHomeScreen() {
             onPress={() => router.push('/(doctor)/profile?tab=fees' as any)}
           >
             <View style={styles.statTopRow}>
-              <Text style={styles.statNumber}>₹{user?.price || 600}</Text>
+              <Text style={styles.statNumber}>₹{profileData?.price ?? user?.price ?? 600}</Text>
               <ChevronRight size={13} color={Colors.inkMuted} />
             </View>
-            <Text style={styles.statLabel}>Visit Fee</Text>
+            <Text style={styles.statLabel}>{t('doctorHome.visitFee')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -460,7 +494,7 @@ export default function DoctorHomeScreen() {
                     isHeroOverdue && styles.overdueBadgeText,
                   ]}
                 >
-                  {isHeroOverdue ? 'Overdue / Unattended' : 'Next Consultation'}
+                  {isHeroOverdue ? t('doctorHome.overdueConsult') : t('doctorHome.nextConsult')}
                 </Text>
               </View>
               <Text style={styles.nextMode}>{getBookingMode(activeNextAppointment)}</Text>
@@ -499,7 +533,7 @@ export default function DoctorHomeScreen() {
                   activeOpacity={0.8}
                 >
                   <Video size={16} color={Colors.cream} />
-                  <Text style={styles.startCallText}>Start Video Call</Text>
+                  <Text style={styles.startCallText}>{t('doctorHome.startVideoCall')}</Text>
                 </TouchableOpacity>
               )}
 
@@ -511,7 +545,7 @@ export default function DoctorHomeScreen() {
                 activeOpacity={0.8}
               >
                 <FileEdit size={16} color={Colors.oliveDeep} />
-                <Text style={styles.prescribeText}>Open Rx Workbench</Text>
+                <Text style={styles.prescribeText}>{t('doctorHome.prescribe')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -598,7 +632,7 @@ export default function DoctorHomeScreen() {
         )}
 
         {/* ─── SPECIALIZED CLINICAL TOOLS (Non-Tab Tools Only) ──────────────── */}
-        <Text style={styles.sectionHeader}>Practice & Analytics Tools</Text>
+        <Text style={styles.sectionHeader}>{t('doctorHome.quickTools')}</Text>
 
         <View style={styles.grid}>
           {/* 1. Practice Analytics & Revenue */}
@@ -610,7 +644,7 @@ export default function DoctorHomeScreen() {
             <View style={[styles.iconWrap, { backgroundColor: '#e0f2fe' }]}>
               <BarChart3 size={24} color="#0284c7" />
             </View>
-            <Text style={styles.cardTitle}>Practice Analytics</Text>
+            <Text style={styles.cardTitle}>{t('doctorHome.analytics')}</Text>
             <Text style={styles.cardDesc}>
               Revenue charts, monthly visits, patient demographics, and payout logs
             </Text>
@@ -625,7 +659,7 @@ export default function DoctorHomeScreen() {
             <View style={[styles.iconWrap, { backgroundColor: '#fffbeb' }]}>
               <MessageSquareQuote size={24} color={Colors.turmericGold} />
             </View>
-            <Text style={styles.cardTitle}>Patient Reviews</Text>
+            <Text style={styles.cardTitle}>{t('doctorHome.reviews')}</Text>
             <Text style={styles.cardDesc}>
               Patient feedback ratings, clinical reviews, and verified testimonials
             </Text>
