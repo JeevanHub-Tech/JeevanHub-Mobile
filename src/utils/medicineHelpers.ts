@@ -1,5 +1,5 @@
 // src/utils/medicineHelpers.ts
-import { BACKEND_URL } from '../config';
+import { getBackendUrl } from '../config';
 import type { MedicineItem, MedicineRetailerInfo } from '../types/patient';
 
 export const FALLBACK_MEDICINE_IMAGE =
@@ -12,11 +12,11 @@ export function resolveMedicineImageUrl(imgPath?: string | null): string | null 
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(trimmed)) {
     const rest = trimmed.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i, '');
     const clean = rest.startsWith('/') ? rest : `/${rest}`;
-    return `${BACKEND_URL}${clean}`;
+    return `${getBackendUrl()}${clean}`;
   }
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   const clean = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-  return `${BACKEND_URL}${clean}`;
+  return `${getBackendUrl()}${clean}`;
 }
 
 export function getMedicineThumbUrl(medicine?: Partial<MedicineItem> | null): string | null {

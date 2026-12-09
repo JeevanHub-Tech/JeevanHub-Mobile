@@ -1,19 +1,20 @@
 // src/api/client.ts
 import axios from 'axios';
-import { BACKEND_URL, API_TIMEOUT } from '../config';
+import { API_TIMEOUT, getBackendUrl } from '../config';
 import { storage } from '../utils/storage';
 
 export const apiClient = axios.create({
-  baseURL: BACKEND_URL,
+  baseURL: getBackendUrl(),
   timeout: API_TIMEOUT,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Request Interceptor: Attach JWT Token if available
+// Request Interceptor: Resolve dynamic backend URL & attach JWT token
 apiClient.interceptors.request.use(
   async (config) => {
+    config.baseURL = getBackendUrl();
     const token = await storage.getItem('token');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -27,7 +28,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    // If the server returns 401 (Invalid/expired token), evict stale credentials
+    // Only evict credentials on confirmed 401 from server (never on network timeout)
     if (error.response?.status === 401) {
       try {
         const { useAuthStore } = await import('../store/authStore');
@@ -43,8 +44,15 @@ apiClient.interceptors.response.use(
     const message =
       error.response?.data?.message ||
       error.response?.data?.error ||
-      error.message ||
+      (error.code === 'ECONNABORTED'
+        ? 'Request timed out. Please verify your internet connection or server address.'
+        : error.message === 'Network Error'
+          ? 'Unable to reach JeevanHub server. Check internet or server URL.'
+          : error.message) ||
       'An unexpected network error occurred';
-    return Promise.reject(new Error(message));
+    const wrapped: any = new Error(message);
+    wrapped.status = error.response?.status;
+    wrapped.isNetworkError = !error.response;
+    return Promise.reject(wrapped);
   }
 );
