@@ -6,7 +6,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,10 +13,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
 import {
   ArrowLeft,
   Calendar,
@@ -37,11 +37,15 @@ import {
   Video,
 } from 'lucide-react-native';
 import { patientApi } from '../../../api/patient';
-import { BACKEND_URL } from '../../../config';
 import { Button } from '../../../components/ui/Button';
 import { Colors } from '../../../constants/theme';
 import { useAuthStore } from '../../../store/authStore';
-import { DoctorProfile, DoctorSlotOption } from '../../../types/patient';
+import { Appointment, DoctorProfile, DoctorSlotOption } from '../../../types/patient';
+import {
+  clearPendingCashfreeOrder,
+  launchCashfreeMobileCheckout,
+  savePendingCashfreeOrder,
+} from '../../../utils/paymentRecovery';
 
 interface DateOption {
   dateStr: string; // YYYY-MM-DD
@@ -76,6 +80,7 @@ const isSlotPastForDate = (dateStr: string, startTime: string): boolean => {
 
 export default function BookAppointmentScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { doctorId } = useLocalSearchParams<{ doctorId: string }>();
   const { user } = useAuthStore();
 
@@ -95,6 +100,7 @@ export default function BookAppointmentScreen() {
   const [slotUpiId, setSlotUpiId] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<'cashfree' | 'manual_upi'>('cashfree');
   const [proofFiles, setProofFiles] = useState<Array<{ uri: string; name: string; type: string }>>([]);
+  const [draftBooking, setDraftBooking] = useState<{ key: string; booking: Appointment } | null>(null);
 
   // Generate next 7 days
   useEffect(() => {
@@ -280,9 +286,13 @@ export default function BookAppointmentScreen() {
       const doctorRawName = `${doctor.firstName || ''} ${doctor.lastName || ''}`.trim();
       const doctorName = `Dr. ${doctorRawName}`.trim();
       const patientName = `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Patient';
+      const draftKey = `${doctor._id}|${selectedSlotObj._id}|${selectedDate}|${totalPayable}|${includeDietPlan}`;
 
-      if (totalPayable > 0 && paymentMethod === 'manual_upi') {
-        const createdBooking = await patientApi.createBooking({
+      const getOrCreateBooking = async (): Promise<Appointment> => {
+        if (draftBooking && draftBooking.key === draftKey && draftBooking.booking?._id) {
+          return draftBooking.booking;
+        }
+        const created = await patientApi.createBooking({
           doctorId: doctor._id,
           doctorName: doctorRawName || doctorName,
           doctorEmail: doctor.email,
@@ -292,7 +302,7 @@ export default function BookAppointmentScreen() {
           email: user.email,
           patientEmail: user.email,
           patientName,
-          patientGender: user.gender || 'Other',
+          patientGender: user.gender || 'Others',
           patientAge: user.age,
           patientIllness: symptoms.trim() || 'General Ayurvedic consultation',
           meetLink: 'no',
@@ -300,10 +310,17 @@ export default function BookAppointmentScreen() {
           dietPlanRequested: includeDietPlan,
           dietPlanFee: includeDietPlan ? dietPlanFee : 0,
         });
+        setDraftBooking({ key: draftKey, booking: created });
+        return created;
+      };
 
-        await patientApi.uploadBookingPaymentProof(createdBooking._id, proofFiles, {
+      const targetBooking = await getOrCreateBooking();
+
+      if (totalPayable > 0 && paymentMethod === 'manual_upi') {
+        await patientApi.uploadBookingPaymentProof(targetBooking._id, proofFiles, {
           dietPlanRequested: includeDietPlan,
         });
+        setDraftBooking(null);
 
         Alert.alert(
           'Booking Submitted!',
@@ -311,15 +328,12 @@ export default function BookAppointmentScreen() {
           [
             {
               text: 'View Bookings',
-              onPress: () => router.replace('/(patient)/appointments' as any),
+              onPress: () => router.replace('/(patient)/(tabs)/appointments'),
             },
           ]
         );
         return;
       }
-
-      let cashfreeOrderId = '';
-      let cashfreePaymentId = '';
 
       if (totalPayable > 0) {
         const cfOrder = await patientApi.createCashfreeOrder({
@@ -327,95 +341,57 @@ export default function BookAppointmentScreen() {
           customerName: patientName,
           customerEmail: user.email,
           customerPhone: user.phone,
+          bookingId: targetBooking._id,
+          purpose: 'consultation',
         });
 
         if (!cfOrder?.payment_session_id || !cfOrder?.order_id) {
           throw new Error('Could not start Cashfree payment session.');
         }
 
-        const redirectUri = Linking.createURL('cashfree-callback');
-        const qs = new URLSearchParams({
-          paymentSessionId: cfOrder.payment_session_id,
-          orderId: cfOrder.order_id,
-          cfOrderId: cfOrder.cf_order_id ? String(cfOrder.cf_order_id) : '',
-          redirectUri,
-        }).toString();
-
-        const checkoutUrl = `${BACKEND_URL}/api/payment/mobile-checkout?${qs}`;
-        const authResult = await WebBrowser.openAuthSessionAsync(
-          checkoutUrl,
-          redirectUri
-        );
-
-        if (authResult.type !== 'success' || !authResult.url) {
-          Alert.alert(
-            'Payment Incomplete',
-            'Payment was not completed. Your consultation was not booked.'
-          );
-          return;
-        }
-
-        const parsed = Linking.parse(authResult.url);
-        const q = parsed.queryParams || {};
-        const status = String(q.status || '');
-        if (status !== 'success') {
-          const msg = q.error
-            ? String(q.error)
-            : status === 'cancelled'
-              ? 'Payment was cancelled. Your consultation was not booked.'
-              : 'Payment did not complete. Your consultation was not booked.';
-          Alert.alert('Payment Cancelled', msg);
-          return;
-        }
-
-        cashfreeOrderId = String(q.orderId || cfOrder.order_id);
-        cashfreePaymentId = q.cfOrderId
-          ? String(q.cfOrderId)
-          : cfOrder.cf_order_id
-            ? String(cfOrder.cf_order_id)
-            : cashfreeOrderId;
-
-        const verifyRes = await patientApi.verifyCashfreePayment(cashfreeOrderId);
-        if (!verifyRes?.verified) {
-          throw new Error(
-            verifyRes?.message || 'Payment could not be verified. Consultation was not booked.'
-          );
-        }
-      }
-
-      const createdBooking = await patientApi.createBooking({
-        doctorId: doctor._id,
-        doctorName: doctorRawName || doctorName,
-        doctorEmail: doctor.email,
-        slotId: selectedSlotObj._id,
-        dateOfAppointment: selectedDate,
-        patientId: user.id,
-        email: user.email,
-        patientEmail: user.email,
-        patientName,
-        patientGender: user.gender || 'Other',
-        patientAge: user.age,
-        patientIllness: symptoms.trim() || 'General Ayurvedic consultation',
-        meetLink: 'no',
-        amountPaid: totalPayable,
-        dietPlanRequested: includeDietPlan,
-        dietPlanFee: includeDietPlan ? dietPlanFee : 0,
-      });
-
-      if (totalPayable > 0 && cashfreeOrderId) {
-        await patientApi.verifyBookingPayment(createdBooking._id, {
-          cashfreeOrderId,
-          cashfreePaymentId,
+        await savePendingCashfreeOrder({
+          type: 'consultation',
+          bookingId: targetBooking._id,
+          cashfreeOrderId: cfOrder.order_id,
+          doctorName,
+          selectedDate,
+          slotTime: selectedSlotObj.startTime,
+          createdAt: Date.now(),
         });
+
+        const checkout = await launchCashfreeMobileCheckout({
+          orderId: cfOrder.order_id,
+          paymentSessionId: cfOrder.payment_session_id,
+          cfOrderId: cfOrder.cf_order_id,
+        });
+
+        if (!checkout.ok) {
+          if (checkout.cancelled) {
+            await clearPendingCashfreeOrder();
+            Alert.alert(
+              'Payment Pending',
+              'Your slot is held for 10 minutes. You can retry payment now or from My Bookings.'
+            );
+            return;
+          }
+          throw new Error(checkout.message);
+        }
+
+        await patientApi.verifyBookingPayment(targetBooking._id, {
+          cashfreeOrderId: checkout.cashfreeOrderId,
+          cashfreePaymentId: checkout.cashfreePaymentId,
+        });
+        await clearPendingCashfreeOrder();
       }
 
+      setDraftBooking(null);
       Alert.alert(
         'Appointment Confirmed! 🌿',
         `Your consultation with ${doctorName} is scheduled for ${selectedDate} at ${selectedSlotObj.startTime}.`,
         [
           {
             text: 'View Bookings',
-            onPress: () => router.replace('/(patient)/appointments' as any),
+            onPress: () => router.replace('/(patient)/(tabs)/appointments'),
           },
         ]
       );
@@ -433,7 +409,7 @@ export default function BookAppointmentScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={Colors.olive} />
           <Text style={styles.loadingText}>Loading doctor schedule...</Text>
@@ -443,10 +419,11 @@ export default function BookAppointmentScreen() {
   }
 
   const doctorName = doctor ? `Dr. ${doctor.firstName} ${doctor.lastName || ''}`.trim() : 'Doctor';
-  const fee = doctor?.price || 500;
+  const fee =
+    doctor?.price !== undefined && doctor?.price !== null ? Number(doctor.price) : 500;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
@@ -456,7 +433,7 @@ export default function BookAppointmentScreen() {
           <TouchableOpacity style={styles.navBackBtn} onPress={() => router.back()} activeOpacity={0.7}>
             <ArrowLeft size={20} color={Colors.inkStrong} />
           </TouchableOpacity>
-          <Text style={styles.navTitle}>Schedule Consultation</Text>
+          <Text style={styles.navTitle}>{t('wellness.bookConsultTitle')}</Text>
           <View style={{ width: 40 }} />
         </View>
 

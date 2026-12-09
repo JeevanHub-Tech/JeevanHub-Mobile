@@ -15,6 +15,7 @@ import {
   DoshaResult,
   MealRecipe,
   MedicalRecordItem,
+  MedicalVerificationDraft,
   MedicineAvailabilityItem,
   MedicineItem,
   OrderRecord,
@@ -110,6 +111,10 @@ export const patientApi = {
       payload
     );
     return response.data.booking || response.data;
+  },
+
+  async deleteBooking(bookingId: string): Promise<void> {
+    await apiClient.delete(`/api/bookings/delete/${bookingId}`);
   },
 
   async getPatientBookings(patientId: string): Promise<Appointment[]> {
@@ -390,8 +395,49 @@ export const patientApi = {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      timeout: 45000,
     });
     return response.data;
+  },
+
+  async deleteMedicalRecord(patientId: string, docId: string): Promise<MedicalRecordItem[]> {
+    const response = await apiClient.delete<{ medicalHistory?: MedicalRecordItem[] }>(
+      `/api/patients/${patientId}/medical-history/${docId}`
+    );
+    return Array.isArray(response.data?.medicalHistory) ? response.data.medicalHistory : [];
+  },
+
+  async retryMedicalRecordOcr(patientId: string, docId: string): Promise<MedicalRecordItem | null> {
+    const response = await apiClient.post<{ medicalHistoryDoc?: MedicalRecordItem }>(
+      `/api/patients/${patientId}/medical-history/${docId}/ocr/retry`,
+      {},
+      { timeout: 60000 }
+    );
+    return response.data?.medicalHistoryDoc || null;
+  },
+
+  async saveMedicalRecordVerification(
+    patientId: string,
+    docId: string,
+    draft: MedicalVerificationDraft
+  ): Promise<MedicalRecordItem | null> {
+    const response = await apiClient.put<{ medicalHistoryDoc?: MedicalRecordItem }>(
+      `/api/patients/${patientId}/medical-history/${docId}/verification`,
+      draft
+    );
+    return response.data?.medicalHistoryDoc || null;
+  },
+
+  async submitMedicalRecordVerification(
+    patientId: string,
+    docId: string,
+    draft: MedicalVerificationDraft
+  ): Promise<MedicalRecordItem | null> {
+    const response = await apiClient.post<{ medicalHistoryDoc?: MedicalRecordItem }>(
+      `/api/patients/${patientId}/medical-history/${docId}/verification/submit`,
+      draft
+    );
+    return response.data?.medicalHistoryDoc || null;
   },
 
   // ─── Sanjeevani AI Assistant ─────────────────────────────────────────────────
@@ -633,6 +679,8 @@ export const patientApi = {
     customerName?: string;
     customerEmail?: string;
     customerPhone?: string;
+    bookingId?: string;
+    purpose?: 'consultation' | 'diet_plan';
   }): Promise<{
     id: string;
     order_id: string;
@@ -666,6 +714,7 @@ export const patientApi = {
     shippingAddress: ShippingAddress;
     paymentMethod: 'onlinePayment' | 'cashOnDelivery';
     shippingCharge: number;
+    doctorCartId?: string;
     prescriptionUrls?: string[];
     cashfreeOrderId?: string;
     cashfreePaymentId?: string;

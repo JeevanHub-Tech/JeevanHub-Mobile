@@ -100,6 +100,8 @@ export interface Appointment {
   dietPlanRequested?: boolean;
   dietPlanFee?: number;
   dietPlanStatus?: 'none' | 'pending' | 'completed';
+  paymentStatus?: string;
+  paymentScreenshots?: string[];
   rating?: number | null;
   review?: string;
   payoutStatus?: string;
@@ -170,15 +172,37 @@ export interface DoshaResult {
   };
 }
 
+export interface MedicalVerificationDraft {
+  status?: 'pending' | 'in_review' | 'submitted';
+  doctorName?: string;
+  doctorRegistrationNumber?: string;
+  prescriptionDate?: string;
+  patientNameOnDocument?: string;
+  notes?: string;
+  submittedAt?: string;
+  medicines: Array<{
+    name: string;
+    dosage?: string;
+    frequency?: string;
+    duration?: string;
+    instructions?: string;
+  }>;
+}
+
 export interface MedicalRecordItem {
   _id?: string;
   fileName: string;
+  mimeType?: string;
+  sizeBytes?: number;
   url: string;
   uploadedAt: string;
   ocr?: {
     status: 'pending' | 'processing' | 'done' | 'failed';
     doctorName?: string;
+    doctorRegistrationNumber?: string;
     prescriptionDate?: string;
+    patientNameOnDocument?: string;
+    error?: string;
     medicines?: Array<{
       name: string;
       dosage?: string;
@@ -188,6 +212,7 @@ export interface MedicalRecordItem {
     }>;
     rawText?: string;
   };
+  patientVerification?: MedicalVerificationDraft;
 }
 
 export interface ChatMessage {
@@ -202,6 +227,7 @@ export interface PatientDetails {
   firstName: string;
   lastName: string;
   email: string;
+  countryCode?: string;
   phone?: string;
   dob?: string;
   gender?: string;
@@ -215,6 +241,7 @@ export interface UpdatePatientPayload {
   firstName?: string;
   lastName?: string;
   email?: string;
+  countryCode?: string;
   phone?: string;
   dateOfBirth?: string;
   gender?: string;

@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   ArrowLeft,
@@ -40,6 +41,7 @@ import { Colors, Shadows } from '../../../constants/theme';
 import { useAuthStore } from '../../../store/authStore';
 import type { OrderRecord } from '../../../types/patient';
 import { formatInr, getMedicineThumbUrl } from '../../../utils/medicineHelpers';
+import { reconcilePendingCashfreeOrder } from '../../../utils/paymentRecovery';
 
 type OrderTab = 'all' | 'pending' | 'completed' | 'cancelled';
 
@@ -83,6 +85,7 @@ function getStatusMeta(statusRaw?: string) {
 
 export default function OrdersScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -118,6 +121,10 @@ export default function OrdersScreen() {
       if (!isRefresh) setLoading(true);
       setError(null);
       try {
+        const recovered = await reconcilePendingCashfreeOrder();
+        if (recovered.recovered && recovered.message) {
+          Alert.alert('Order Finalized', recovered.message);
+        }
         const list = await patientApi.getOrdersByBuyerId(user.id);
         setOrders(list);
       } catch (err: any) {
@@ -291,7 +298,7 @@ export default function OrdersScreen() {
                   }
                 >
                   <PackageSearch size={13} color={Colors.oliveDeep} />
-                  <Text style={styles.trackBtnText}>Track</Text>
+                  <Text style={styles.trackBtnText}>{t('commerce.track')}</Text>
                 </TouchableOpacity>
               </View>
             ))}
@@ -347,7 +354,7 @@ export default function OrdersScreen() {
                 onPress={() => setReviewOrder(order)}
               >
                 <Star size={13} color="#ffffff" />
-                <Text style={styles.rateBtnText}>Rate Order</Text>
+                <Text style={styles.rateBtnText}>{t('commerce.rateOrder')}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -362,7 +369,7 @@ export default function OrdersScreen() {
         <TouchableOpacity style={styles.navBackBtn} onPress={() => router.back()}>
           <ArrowLeft size={20} color={Colors.inkStrong} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>My Orders</Text>
+        <Text style={styles.navTitle}>{t('commerce.ordersTitle')}</Text>
         <TouchableOpacity
           style={styles.storePill}
           onPress={() => router.push('/(patient)/medicines' as any)}
@@ -418,7 +425,13 @@ export default function OrdersScreen() {
                     onPress={() => setActiveTab(tab.id)}
                   >
                     <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                      {tab.label} ({tabCounts[tab.id]})
+                      {(tab.id === 'all'
+                        ? t('commerce.allOrders')
+                        : tab.id === 'pending'
+                          ? t('commerce.pending')
+                          : tab.id === 'completed'
+                            ? t('commerce.completed')
+                            : t('commerce.cancelled'))} ({tabCounts[tab.id]})
                     </Text>
                   </TouchableOpacity>
                 );

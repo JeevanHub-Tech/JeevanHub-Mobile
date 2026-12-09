@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -58,6 +59,7 @@ const SORT_OPTIONS = [
 
 export default function MedicinesStoreScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [medicines, setMedicines] = useState<MedicineItem[]>([]);
@@ -305,7 +307,7 @@ export default function MedicinesStoreScreen() {
         </TouchableOpacity>
 
         <View style={styles.navTitleWrap}>
-          <Text style={styles.navTitle}>Ayurvedic Pharmacy</Text>
+          <Text style={styles.navTitle}>{t('commerce.storeTitle')}</Text>
           {!loading ? (
             <Text style={styles.navSubtitle}>{totalCount} verified formulations</Text>
           ) : null}

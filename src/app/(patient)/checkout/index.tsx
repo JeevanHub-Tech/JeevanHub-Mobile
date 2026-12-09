@@ -14,10 +14,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import * as DocumentPicker from 'expo-document-picker';
-import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -29,12 +28,12 @@ import {
   MapPin,
   PackageCheck,
   ShoppingCart,
+  Stethoscope,
   Trash2,
   Truck,
   UploadCloud,
 } from 'lucide-react-native';
 import { patientApi } from '../../../api/patient';
-import { BACKEND_URL } from '../../../config';
 import { Colors, Shadows } from '../../../constants/theme';
 import { useAuthStore } from '../../../store/authStore';
 import type { CartLineItem, ShippingAddress } from '../../../types/patient';
@@ -43,6 +42,14 @@ import {
   getMedicineThumbUrl,
   getRetailerDisplayName,
 } from '../../../utils/medicineHelpers';
+import {
+  clearPendingCashfreeOrder,
+  launchCashfreeMobileCheckout,
+  savePendingCashfreeOrder,
+} from '../../../utils/paymentRecovery';
+import { storage } from '../../../utils/storage';
+
+const SAVED_ADDRESS_KEY = 'jh_saved_shipping_address';
 
 type CheckoutStep = 'summary' | 'shipping' | 'prescription' | 'confirmation';
 
@@ -64,9 +71,13 @@ interface PickedRxFile {
 
 export default function CheckoutScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
+  const params = useLocalSearchParams<{ doctorId?: string }>();
+  const doctorId = Array.isArray(params.doctorId) ? params.doctorId[0] : params.doctorId;
   const { user } = useAuthStore();
 
   const [cartItems, setCartItems] = useState<CartLineItem[]>([]);
+  const [doctorCartName, setDoctorCartName] = useState('');
   const [cartLoading, setCartLoading] = useState(true);
   const [stepIndex, setStepIndex] = useState(0);
 
@@ -93,6 +104,26 @@ export default function CheckoutScreen() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    storage.getItem(SAVED_ADDRESS_KEY).then((raw) => {
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setAddress((prev) => ({
+            street: parsed.street || prev.street,
+            city: parsed.city || prev.city,
+            state: parsed.state || prev.state,
+            postalCode: parsed.postalCode || prev.postalCode,
+            country: parsed.country || 'India',
+          }));
+        }
+      } catch {
+        // Ignore malformed saved address
+      }
+    });
+  }, []);
+
+  useEffect(() => {
     if (!user?.id) {
       setCartLoading(false);
       return;
@@ -100,13 +131,29 @@ export default function CheckoutScreen() {
     patientApi
       .getCart(user.id)
       .then((res) => {
-        setCartItems(res.defaultCart?.items || []);
+        if (doctorId) {
+          const match = (res.doctorCarts || []).find((dc) => {
+            const dcDocId = typeof dc.doctorId === 'object' ? dc.doctorId?._id : dc.doctorId;
+            return dcDocId === doctorId || dc._id === doctorId;
+          });
+          setCartItems(match?.items || []);
+          if (match?.doctorId?.firstName) {
+            setDoctorCartName(
+              `Dr. ${match.doctorId.firstName} ${match.doctorId.lastName || ''}`.trim()
+            );
+          } else {
+            setDoctorCartName('Consulting Doctor');
+          }
+        } else {
+          setCartItems(res.defaultCart?.items || []);
+          setDoctorCartName('');
+        }
       })
       .catch((err: any) => {
         setError(err?.message || 'Unable to load cart.');
       })
       .finally(() => setCartLoading(false));
-  }, [user?.id]);
+  }, [user?.id, doctorId]);
 
   const subtotal = useMemo(
     () =>
@@ -294,6 +341,7 @@ export default function CheckoutScreen() {
     },
     paymentMethod,
     shippingCharge,
+    ...(doctorId ? { doctorCartId: doctorId } : {}),
     ...(prescriptionNeeded ? { prescriptionUrls: rxUrls } : {}),
     ...extra,
   });
@@ -329,8 +377,11 @@ export default function CheckoutScreen() {
       return;
     }
 
-    // Online payment via Cashfree web-browser bridge (Expo Go has no native Cashfree SDK)
+    // Online payment via Cashfree web-browser bridge
     try {
+      const basePayload = buildOrderPayload();
+      await storage.setItem(SAVED_ADDRESS_KEY, JSON.stringify(basePayload.shippingAddress));
+
       const fullName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
       const cfOrder = await patientApi.createCashfreeOrder({
         amount: Number(grandTotal.toFixed(2)),
@@ -345,61 +396,35 @@ export default function CheckoutScreen() {
         return;
       }
 
-      const redirectUri = Linking.createURL('cashfree-callback');
-      const qs = new URLSearchParams({
-        paymentSessionId: cfOrder.payment_session_id,
+      await savePendingCashfreeOrder({
+        type: 'medicine_order',
+        cashfreeOrderId: cfOrder.order_id,
+        orderPayload: basePayload,
+        createdAt: Date.now(),
+      });
+
+      const checkout = await launchCashfreeMobileCheckout({
         orderId: cfOrder.order_id,
-        cfOrderId: cfOrder.cf_order_id ? String(cfOrder.cf_order_id) : '',
-        redirectUri,
-      }).toString();
+        paymentSessionId: cfOrder.payment_session_id,
+        cfOrderId: cfOrder.cf_order_id,
+      });
 
-      const checkoutUrl = `${BACKEND_URL}/api/payment/mobile-checkout?${qs}`;
-      const authResult = await WebBrowser.openAuthSessionAsync(checkoutUrl, redirectUri);
-
-      if (authResult.type !== 'success' || !authResult.url) {
-        setError('Payment window was cancelled before completion.');
+      if (!checkout.ok) {
+        if (checkout.cancelled) {
+          await clearPendingCashfreeOrder();
+        }
+        setError(checkout.message);
         setSubmitting(false);
         return;
       }
-
-      const parsed = Linking.parse(authResult.url);
-      const q = parsed.queryParams || {};
-      const status = String(q.status || '');
-
-      if (status !== 'success') {
-        const msg = q.error
-          ? String(q.error)
-          : status === 'cancelled'
-            ? 'Payment was cancelled.'
-            : 'Payment did not complete.';
-        setError(msg);
-        setSubmitting(false);
-        return;
-      }
-
-      const cashfreeOrderId = String(q.orderId || cfOrder.order_id);
-      const verification = await patientApi.verifyCashfreePayment(cashfreeOrderId);
-      if (!verification?.verified) {
-        setError(
-          verification?.message ||
-            `Payment not verified (status: ${verification?.status || 'pending'}).`
-        );
-        setSubmitting(false);
-        return;
-      }
-
-      const cashfreePaymentId = verification.cfOrderId
-        ? String(verification.cfOrderId)
-        : cfOrder.cf_order_id
-          ? String(cfOrder.cf_order_id)
-          : cashfreeOrderId;
 
       const order = await patientApi.createMedicineOrder(
         buildOrderPayload({
-          cashfreeOrderId,
-          cashfreePaymentId,
+          cashfreeOrderId: checkout.cashfreeOrderId,
+          cashfreePaymentId: checkout.cashfreePaymentId,
         })
       );
+      await clearPendingCashfreeOrder();
       setPlacedOrderId(order._id);
       setStepIndex(steps.length - 1);
     } catch (err: any) {
@@ -445,7 +470,7 @@ export default function CheckoutScreen() {
           <TouchableOpacity style={styles.navBackBtn} onPress={() => router.back()}>
             <ArrowLeft size={20} color={Colors.inkStrong} />
           </TouchableOpacity>
-          <Text style={styles.navTitle}>Checkout</Text>
+          <Text style={styles.navTitle}>{t('commerce.checkoutTitle')}</Text>
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.centered}>
@@ -478,7 +503,7 @@ export default function CheckoutScreen() {
         >
           <ArrowLeft size={20} color={Colors.inkStrong} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>Checkout</Text>
+        <Text style={styles.navTitle}>{t('commerce.checkoutTitle')}</Text>
         <View style={styles.stepIndicator}>
           <Text style={styles.stepIndicatorText}>
             {stepIndex + 1}/{steps.length}
@@ -500,12 +525,12 @@ export default function CheckoutScreen() {
               const active = i <= stepIndex;
               const label =
                 s === 'summary'
-                  ? 'Summary'
+                  ? t('commerce.summary')
                   : s === 'shipping'
-                    ? 'Shipping'
+                    ? t('commerce.shipping')
                     : s === 'prescription'
-                      ? 'Rx Upload'
-                      : 'Done';
+                      ? t('commerce.rxUpload')
+                      : t('commerce.done');
               return (
                 <View
                   key={s}
@@ -531,7 +556,15 @@ export default function CheckoutScreen() {
           {/* STEP 1: SUMMARY */}
           {currentStep === 'summary' ? (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Order Summary</Text>
+              <Text style={styles.cardTitle}>{t('commerce.orderSummary')}</Text>
+              {doctorCartName ? (
+                <View style={styles.doctorCartBanner}>
+                  <Stethoscope size={15} color={Colors.oliveAction} />
+                  <Text style={styles.doctorCartBannerText}>
+                    Prescribed by {doctorCartName}
+                  </Text>
+                </View>
+              ) : null}
               {cartItems.map((item) => {
                 const thumb = getMedicineThumbUrl(item.medicineId);
                 return (
@@ -1019,6 +1052,22 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 16,
     fontWeight: '800',
+    color: Colors.oliveDeep,
+  },
+  doctorCartBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.sagePale,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  doctorCartBannerText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: Colors.oliveDeep,
   },
   summaryRow: {

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   ArrowRight,
@@ -111,6 +112,7 @@ function CartRow({
 
 export default function CartScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [defaultItems, setDefaultItems] = useState<CartLineItem[]>([]);
@@ -286,7 +288,7 @@ export default function CartScreen() {
         <TouchableOpacity style={styles.navBackBtn} onPress={() => router.back()}>
           <ArrowLeft size={20} color={Colors.inkStrong} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>My Cart</Text>
+        <Text style={styles.navTitle}>{t('commerce.cartTitle')}</Text>
         <TouchableOpacity
           style={styles.browseChip}
           onPress={() => router.push('/(patient)/medicines' as any)}
@@ -334,7 +336,7 @@ export default function CartScreen() {
                 style={styles.shopBtn}
                 onPress={() => router.push('/(patient)/medicines' as any)}
               >
-                <Text style={styles.shopBtnText}>Browse Medicines</Text>
+                <Text style={styles.shopBtnText}>{t('commerce.browseMedicines')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -362,7 +364,7 @@ export default function CartScreen() {
 
               <View style={styles.checkoutBox}>
                 <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Cart Subtotal</Text>
+                  <Text style={styles.totalLabel}>{t('commerce.cartSubtotal')}</Text>
                   <Text style={styles.totalValue}>{formatInr(computedTotal)}</Text>
                 </View>
                 <TouchableOpacity
@@ -371,7 +373,7 @@ export default function CartScreen() {
                   activeOpacity={0.85}
                 >
                   <Lock size={15} color="#ffffff" />
-                  <Text style={styles.checkoutBtnText}>Proceed to Checkout</Text>
+                  <Text style={styles.checkoutBtnText}>{t('commerce.proceedCheckout')}</Text>
                   <ArrowRight size={15} color="#ffffff" />
                 </TouchableOpacity>
               </View>
@@ -384,7 +386,7 @@ export default function CartScreen() {
               <View style={styles.sectionTitleRow}>
                 <Stethoscope size={18} color={Colors.oliveAction} />
                 <Text style={styles.sectionTitle}>
-                  Doctor-Prescribed Carts ({doctorCarts.length})
+                  {t('commerce.doctorCarts', { count: doctorCarts.length })}
                 </Text>
               </View>
 
@@ -452,11 +454,24 @@ export default function CartScreen() {
                         <View style={styles.docActionsRow}>
                           <TouchableOpacity
                             style={styles.moveBtn}
+                            onPress={() =>
+                              router.push({
+                                pathname: '/(patient)/checkout',
+                                params: { doctorId: docId },
+                              } as any)
+                            }
+                            activeOpacity={0.85}
+                          >
+                            <Lock size={14} color="#ffffff" />
+                            <Text style={styles.moveBtnText}>{t('commerce.checkout')}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.moveSecondaryBtn}
                             onPress={() => handleMoveDoctorCart(docId)}
                             disabled={busyKey === `move-${docId}`}
                           >
-                            <ArrowRightLeft size={14} color="#ffffff" />
-                            <Text style={styles.moveBtnText}>Move to My Cart</Text>
+                            <ArrowRightLeft size={14} color={Colors.oliveDeep} />
+                            <Text style={styles.moveSecondaryBtnText}>{t('commerce.moveToCart')}</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={styles.discardBtn}
@@ -763,6 +778,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  moveSecondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.sagePale,
+    borderRadius: 12,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderColor: Colors.borderStrong,
+  },
+  moveSecondaryBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
   },
   discardBtn: {
     width: 44,
