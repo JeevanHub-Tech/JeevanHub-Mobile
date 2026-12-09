@@ -1,6 +1,7 @@
 // src/components/ui/RoleToggle.tsx
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Stethoscope, User } from 'lucide-react-native';
 import { Colors } from '../../constants/theme';
 import { UserRole } from '../../types/auth';
@@ -14,6 +15,7 @@ export const RoleToggle: React.FC<RoleToggleProps> = ({
   selectedRole,
   onSelectRole,
 }) => {
+  const { t } = useTranslation();
   return (
     <View style={styles.container}>
       <TouchableOpacity
@@ -34,7 +36,7 @@ export const RoleToggle: React.FC<RoleToggleProps> = ({
             selectedRole === 'patient' && styles.tabTextActive,
           ]}
         >
-          Patient
+          {t('auth.patient')}
         </Text>
       </TouchableOpacity>
 
@@ -56,7 +58,7 @@ export const RoleToggle: React.FC<RoleToggleProps> = ({
             selectedRole === 'doctor' && styles.tabTextActive,
           ]}
         >
-          Doctor
+          {t('auth.doctor')}
         </Text>
       </TouchableOpacity>
     </View>
