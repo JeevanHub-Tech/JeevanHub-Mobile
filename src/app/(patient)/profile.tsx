@@ -5,6 +5,7 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   RefreshControl,
   ScrollView,
@@ -16,8 +17,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
+  Calendar,
   Camera,
   Edit3,
   FolderHeart,
@@ -25,14 +28,18 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Package,
   Phone,
   ShieldCheck,
   Star,
   User,
+  X,
 } from 'lucide-react-native';
 import { patientApi } from '../../api/patient';
 import { Button } from '../../components/ui/Button';
+import { DatePickerField } from '../../components/ui/DatePickerField';
 import { Input } from '../../components/ui/Input';
+import { LanguageToggle } from '../../components/ui/LanguageToggle';
 import { Colors, Shadows } from '../../constants/theme';
 import { useAuthStore } from '../../store/authStore';
 
@@ -40,6 +47,7 @@ const GENDERS = ['Male', 'Female', 'Others'] as const;
 
 export default function PatientProfileScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user, logout, updateUser, updateToken } = useAuthStore();
 
   const [loading, setLoading] = useState(true);
@@ -48,13 +56,18 @@ export default function PatientProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [avatarZoomOpen, setAvatarZoomOpen] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<any>(null);
 
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [lastName, setLastName] = useState(user?.lastName || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [countryCode, setCountryCode] = useState(user?.countryCode || '+91');
   const [phone, setPhone] = useState(user?.phone || '');
   const [dob, setDob] = useState(user?.dob ? user.dob.slice(0, 10) : '');
-  const [gender, setGender] = useState(user?.gender || 'Male');
+  const [gender, setGender] = useState(
+    user?.gender === 'Other' ? 'Others' : user?.gender || 'Male'
+  );
   const [zipCode, setZipCode] = useState(user?.zipCode || '');
   const [address, setAddress] = useState(user?.address || '');
   const [profileImage, setProfileImage] = useState(user?.profileImage || '');
@@ -64,15 +77,33 @@ export default function PatientProfileScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const hydrateFromProfile = useCallback((data: any) => {
-    setFirstName(data.firstName || '');
-    setLastName(data.lastName || '');
-    setEmail(data.email || '');
-    setPhone(data.phone || '');
-    setDob(data.dob ? new Date(data.dob).toISOString().split('T')[0] : '');
-    setGender(data.gender || 'Male');
-    setZipCode(data.zipCode || '');
-    setAddress(data.address || '');
-    setProfileImage(data.profileImage || '');
+    const cleanStr = (v?: string | null) =>
+      !v || v === 'Not specified' ? '' : String(v);
+    const normalizedGender =
+      data.gender === 'Other' ? 'Others' : data.gender || 'Male';
+    const snapshot = {
+      firstName: cleanStr(data.firstName),
+      lastName: cleanStr(data.lastName),
+      email: cleanStr(data.email),
+      countryCode: cleanStr(data.countryCode) || '+91',
+      phone: cleanStr(data.phone),
+      dob: data.dob ? new Date(data.dob).toISOString().split('T')[0] : '',
+      gender: normalizedGender,
+      zipCode: cleanStr(data.zipCode),
+      address: cleanStr(data.address),
+      profileImage: cleanStr(data.profileImage),
+    };
+    setFirstName(snapshot.firstName);
+    setLastName(snapshot.lastName);
+    setEmail(snapshot.email);
+    setCountryCode(snapshot.countryCode);
+    setPhone(snapshot.phone);
+    setDob(snapshot.dob);
+    setGender(snapshot.gender);
+    setZipCode(snapshot.zipCode);
+    setAddress(snapshot.address);
+    setProfileImage(snapshot.profileImage);
+    setSavedSnapshot(snapshot);
   }, []);
 
   const fetchProfile = useCallback(async () => {
@@ -88,9 +119,10 @@ export default function PatientProfileScreen() {
         updateUser({
           firstName: data.firstName,
           lastName: data.lastName,
+          countryCode: data.countryCode,
           phone: data.phone,
           dob: data.dob,
-          gender: data.gender,
+          gender: data.gender === 'Other' ? 'Others' : data.gender,
           zipCode: data.zipCode,
           address: data.address,
           profileImage: data.profileImage,
@@ -154,19 +186,41 @@ export default function PatientProfileScreen() {
     }
   };
 
+  const handleToggleEdit = () => {
+    if (isEditing && savedSnapshot) {
+      hydrateFromProfile(savedSnapshot);
+    }
+    setIsEditing((prev) => !prev);
+  };
+
   const handleSaveProfile = async () => {
     if (!user?.id) return;
+    const cc = countryCode.trim() || '+91';
     if (!firstName.trim() || !lastName.trim()) {
       Alert.alert('Missing Details', 'First name and last name are required.');
       return;
     }
-    if (phone.trim() && !/^\d{10}$/.test(phone.trim())) {
-      Alert.alert('Invalid Phone', 'Please enter a 10-digit Indian phone number.');
+    if (cc === '+91') {
+      if (phone.trim() && !/^\d{10}$/.test(phone.trim())) {
+        Alert.alert('Invalid Phone', 'Please enter a valid 10-digit Indian phone number.');
+        return;
+      }
+      if (zipCode.trim() && !/^\d{6}$/.test(zipCode.trim())) {
+        Alert.alert('Invalid PIN Code', 'Indian PIN code must be 6 digits.');
+        return;
+      }
+    } else if (phone.trim() && phone.trim().length < 6) {
+      Alert.alert('Invalid Phone', 'Please enter a valid phone number.');
       return;
     }
-    if (zipCode.trim() && !/^\d{6}$/.test(zipCode.trim())) {
-      Alert.alert('Invalid PIN Code', 'PIN code must be 6 digits.');
-      return;
+
+    if (dob.trim()) {
+      const m = dob.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const parsedDob = m ? new Date(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`) : null;
+      if (!parsedDob || Number.isNaN(parsedDob.getTime()) || parsedDob > new Date()) {
+        Alert.alert('Invalid Date of Birth', 'Enter DOB as YYYY-MM-DD (not in the future).');
+        return;
+      }
     }
 
     setSaving(true);
@@ -175,9 +229,10 @@ export default function PatientProfileScreen() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         email: email.trim(),
+        countryCode: cc,
         phone: phone.trim(),
         dateOfBirth: dob.trim() || undefined,
-        gender,
+        gender: gender === 'Other' ? 'Others' : gender,
         pincode: zipCode.trim(),
         address: address.trim(),
         profileImage,
@@ -189,6 +244,7 @@ export default function PatientProfileScreen() {
         updateUser({
           firstName: updated.firstName,
           lastName: updated.lastName,
+          countryCode: updated.countryCode,
           phone: updated.phone,
           dob: updated.dob,
           gender: updated.gender,
@@ -211,8 +267,8 @@ export default function PatientProfileScreen() {
       Alert.alert('Missing Fields', 'Please fill in all password fields.');
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert('Weak Password', 'New password must be at least 6 characters.');
+    if (newPassword.length < 8) {
+      Alert.alert('Weak Password', 'New password must be at least 8 characters long.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -238,9 +294,9 @@ export default function PatientProfileScreen() {
   };
 
   const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out of JeevanHub?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => logout() },
+    Alert.alert(t('common.signOutConfirmTitle'), t('common.signOutConfirmMsg'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.signOut'), style: 'destructive', onPress: () => logout() },
     ]);
   };
 
@@ -259,17 +315,18 @@ export default function PatientProfileScreen() {
           <ArrowLeft size={20} color={Colors.oliveDeep} />
         </TouchableOpacity>
         <View style={styles.headerTextCol}>
-          <Text style={styles.headerTitle}>My Profile</Text>
-          <Text style={styles.headerSubtitle}>Personal details & account security</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>{t('patientProfile.title')}</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>{t('patientProfile.subtitle')}</Text>
         </View>
+        <LanguageToggle compact />
         <TouchableOpacity
-          onPress={() => setIsEditing((prev) => !prev)}
+          onPress={handleToggleEdit}
           style={[styles.editChip, isEditing && styles.editChipActive]}
           activeOpacity={0.7}
         >
           <Edit3 size={14} color={isEditing ? Colors.cream : Colors.oliveDeep} />
           <Text style={[styles.editChipText, isEditing && styles.editChipTextActive]}>
-            {isEditing ? 'Cancel' : 'Edit'}
+            {isEditing ? t('common.cancel') : t('common.edit')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -294,27 +351,39 @@ export default function PatientProfileScreen() {
           >
             {/* Avatar & Summary Card */}
             <View style={styles.profileCard}>
-              <TouchableOpacity
-                onPress={handlePickPhoto}
-                disabled={uploadingPhoto}
-                activeOpacity={0.8}
-                style={styles.avatarWrap}
-              >
-                {profileImage ? (
-                  <Image source={{ uri: profileImage }} style={styles.avatarImage} />
-                ) : (
-                  <View style={styles.avatarPlaceholder}>
-                    <User size={34} color={Colors.cream} />
-                  </View>
-                )}
-                <View style={styles.cameraBadge}>
+              <View style={styles.avatarWrap}>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (profileImage) {
+                      setAvatarZoomOpen(true);
+                    } else {
+                      handlePickPhoto();
+                    }
+                  }}
+                  disabled={uploadingPhoto}
+                  activeOpacity={0.85}
+                >
+                  {profileImage ? (
+                    <Image source={{ uri: profileImage }} style={styles.avatarImage} />
+                  ) : (
+                    <View style={styles.avatarPlaceholder}>
+                      <User size={34} color={Colors.cream} />
+                    </View>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handlePickPhoto}
+                  disabled={uploadingPhoto}
+                  style={styles.cameraBadge}
+                  activeOpacity={0.8}
+                >
                   {uploadingPhoto ? (
                     <ActivityIndicator size="small" color={Colors.cream} />
                   ) : (
                     <Camera size={14} color={Colors.cream} />
                   )}
-                </View>
-              </TouchableOpacity>
+                </TouchableOpacity>
+              </View>
 
               <View style={styles.identityCol}>
                 <Text style={styles.fullName}>{fullName}</Text>
@@ -322,11 +391,19 @@ export default function PatientProfileScreen() {
                 <View style={styles.pillRow}>
                   <View style={styles.rolePill}>
                     <ShieldCheck size={12} color={Colors.success} />
-                    <Text style={styles.rolePillText}>Patient Account</Text>
+                    <Text style={styles.rolePillText}>{t('patientProfile.patientAccount')}</Text>
                   </View>
                   {gender ? (
                     <View style={styles.metaPill}>
-                      <Text style={styles.metaPillText}>{gender}</Text>
+                      <Text style={styles.metaPillText}>
+                        {gender === 'Male'
+                          ? t('common.gender.male')
+                          : gender === 'Female'
+                            ? t('common.gender.female')
+                            : gender === 'Others' || gender === 'Other'
+                              ? t('common.gender.others')
+                              : gender}
+                      </Text>
                     </View>
                   ) : null}
                 </View>
@@ -335,39 +412,53 @@ export default function PatientProfileScreen() {
 
             {/* Personal Information Card */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Personal Information</Text>
+              <Text style={styles.sectionTitle}>{t('patientProfile.personalInfo')}</Text>
 
               {isEditing ? (
                 <View>
                   <Input
-                    label="First Name"
+                    label={t('patientProfile.firstName')}
                     value={firstName}
                     onChangeText={setFirstName}
-                    placeholder="First name"
+                    placeholder={t('patientProfile.firstName')}
                   />
                   <Input
-                    label="Last Name"
+                    label={t('patientProfile.lastName')}
                     value={lastName}
                     onChangeText={setLastName}
-                    placeholder="Last name"
+                    placeholder={t('patientProfile.lastName')}
                   />
-                  <Input
-                    label="Phone Number"
-                    value={phone}
-                    onChangeText={setPhone}
-                    placeholder="10-digit mobile number"
-                    keyboardType="phone-pad"
-                    maxLength={10}
-                    leftIcon={<Phone size={16} color={Colors.inkMuted} />}
-                  />
-                  <Input
-                    label="Date of Birth (YYYY-MM-DD)"
+                  <View style={styles.twoColRow}>
+                    <View style={styles.ccCol}>
+                      <Input
+                        label={t('patientProfile.code')}
+                        value={countryCode}
+                        onChangeText={setCountryCode}
+                        placeholder="+91"
+                        maxLength={5}
+                      />
+                    </View>
+                    <View style={styles.flexOne}>
+                      <Input
+                        label={t('patientProfile.phone')}
+                        value={phone}
+                        onChangeText={setPhone}
+                        placeholder="10-digit mobile number"
+                        keyboardType="phone-pad"
+                        maxLength={14}
+                        leftIcon={<Phone size={16} color={Colors.inkMuted} />}
+                      />
+                    </View>
+                  </View>
+                  <DatePickerField
+                    label={t('patientProfile.dob')}
                     value={dob}
-                    onChangeText={setDob}
-                    placeholder="1995-01-01"
+                    onChange={setDob}
+                    placeholder={t('patientProfile.dobTap')}
+                    maximumDate={new Date()}
                   />
 
-                  <Text style={styles.fieldLabel}>Gender</Text>
+                  <Text style={styles.fieldLabel}>{t('patientProfile.gender')}</Text>
                   <View style={styles.genderRow}>
                     {GENDERS.map((g) => {
                       const active = gender === g;
@@ -379,7 +470,11 @@ export default function PatientProfileScreen() {
                           activeOpacity={0.75}
                         >
                           <Text style={[styles.genderChipText, active && styles.genderChipTextActive]}>
-                            {g}
+                            {g === 'Male'
+                              ? t('common.gender.male')
+                              : g === 'Female'
+                                ? t('common.gender.female')
+                                : t('common.gender.others')}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -387,7 +482,7 @@ export default function PatientProfileScreen() {
                   </View>
 
                   <Input
-                    label="PIN Code"
+                    label={t('patientProfile.pinCode')}
                     value={zipCode}
                     onChangeText={setZipCode}
                     placeholder="6-digit PIN code"
@@ -395,7 +490,7 @@ export default function PatientProfileScreen() {
                     maxLength={6}
                   />
                   <Input
-                    label="Address"
+                    label={t('patientProfile.address')}
                     value={address}
                     onChangeText={setAddress}
                     placeholder="House / Street / City"
@@ -404,7 +499,7 @@ export default function PatientProfileScreen() {
                   />
 
                   <Button
-                    title="Save Changes"
+                    title={t('patientProfile.saveChanges')}
                     onPress={handleSaveProfile}
                     loading={saving}
                     style={styles.saveBtn}
@@ -415,30 +510,39 @@ export default function PatientProfileScreen() {
                   <View style={styles.infoRow}>
                     <Mail size={16} color={Colors.olive} />
                     <View style={styles.infoTextCol}>
-                      <Text style={styles.infoLabel}>Email</Text>
+                      <Text style={styles.infoLabel}>{t('patientProfile.email')}</Text>
                       <Text style={styles.infoValue}>{email || 'Not set'}</Text>
                     </View>
                   </View>
                   <View style={styles.infoRow}>
                     <Phone size={16} color={Colors.olive} />
                     <View style={styles.infoTextCol}>
-                      <Text style={styles.infoLabel}>Phone</Text>
-                      <Text style={styles.infoValue}>{phone || 'Not set'}</Text>
+                      <Text style={styles.infoLabel}>{t('patientProfile.phone')}</Text>
+                      <Text style={styles.infoValue}>
+                        {phone ? `${countryCode || '+91'} ${phone}` : 'Not set'}
+                      </Text>
                     </View>
                   </View>
                   <View style={styles.infoRow}>
                     <User size={16} color={Colors.olive} />
                     <View style={styles.infoTextCol}>
-                      <Text style={styles.infoLabel}>Date of Birth & Gender</Text>
+                      <Text style={styles.infoLabel}>{t('patientProfile.dobAndGender')}</Text>
                       <Text style={styles.infoValue}>
-                        {dob || 'DOB not set'} · {gender || 'Not specified'}
+                        {dob || 'DOB not set'} ·{' '}
+                        {gender === 'Male'
+                          ? t('common.gender.male')
+                          : gender === 'Female'
+                            ? t('common.gender.female')
+                            : gender === 'Others' || gender === 'Other'
+                              ? t('common.gender.others')
+                              : gender || 'Not specified'}
                       </Text>
                     </View>
                   </View>
                   <View style={styles.infoRow}>
                     <MapPin size={16} color={Colors.olive} />
                     <View style={styles.infoTextCol}>
-                      <Text style={styles.infoLabel}>Address & PIN</Text>
+                      <Text style={styles.infoLabel}>{t('patientProfile.addressAndPin')}</Text>
                       <Text style={styles.infoValue}>
                         {[address, zipCode].filter(Boolean).join(', ') || 'Not set'}
                       </Text>
@@ -458,8 +562,37 @@ export default function PatientProfileScreen() {
                 <FolderHeart size={20} color={Colors.oliveDeep} />
               </View>
               <View style={styles.flexOne}>
-                <Text style={styles.vaultTitle}>Medical History & Prescriptions</Text>
-                <Text style={styles.vaultSub}>View or upload documents in your health vault</Text>
+                <Text style={styles.vaultTitle}>{t('patientProfile.vaultTitle')}</Text>
+                <Text style={styles.vaultSub}>{t('patientProfile.vaultSub')}</Text>
+              </View>
+            </TouchableOpacity>
+
+            {/* Quick Link to Orders & Appointments */}
+            <TouchableOpacity
+              onPress={() => router.push('/(patient)/orders' as any)}
+              style={styles.vaultCard}
+              activeOpacity={0.8}
+            >
+              <View style={styles.vaultIcon}>
+                <Package size={20} color={Colors.oliveDeep} />
+              </View>
+              <View style={styles.flexOne}>
+                <Text style={styles.vaultTitle}>{t('patientProfile.ordersTitle')}</Text>
+                <Text style={styles.vaultSub}>{t('patientProfile.ordersSub')}</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => router.push('/(patient)/(tabs)/appointments')}
+              style={styles.vaultCard}
+              activeOpacity={0.8}
+            >
+              <View style={styles.vaultIcon}>
+                <Calendar size={20} color={Colors.oliveDeep} />
+              </View>
+              <View style={styles.flexOne}>
+                <Text style={styles.vaultTitle}>{t('patientProfile.consultsTitle')}</Text>
+                <Text style={styles.vaultSub}>{t('patientProfile.consultsSub')}</Text>
               </View>
             </TouchableOpacity>
 
@@ -473,8 +606,8 @@ export default function PatientProfileScreen() {
                 <Star size={20} color={Colors.turmericGold} fill={Colors.turmericGold} />
               </View>
               <View style={styles.flexOne}>
-                <Text style={styles.vaultTitle}>Feedback & Reviews</Text>
-                <Text style={styles.vaultSub}>Rate consultations, medicine orders & view reviews</Text>
+                <Text style={styles.vaultTitle}>{t('patientProfile.feedbackTitle')}</Text>
+                <Text style={styles.vaultSub}>{t('patientProfile.feedbackSub')}</Text>
               </View>
             </TouchableOpacity>
 
@@ -482,25 +615,27 @@ export default function PatientProfileScreen() {
             <View style={styles.sectionCard}>
               <View style={styles.sectionHeaderRow}>
                 <Lock size={17} color={Colors.oliveDeep} />
-                <Text style={[styles.sectionTitle, styles.sectionTitleInline]}>Change Password</Text>
+                <Text style={[styles.sectionTitle, styles.sectionTitleInline]}>
+                  {t('patientProfile.changePassword')}
+                </Text>
               </View>
 
               <Input
-                label="Current Password"
+                label={t('patientProfile.currentPassword')}
                 value={currentPassword}
                 onChangeText={setCurrentPassword}
                 placeholder="Enter current password"
                 secureTextEntry
               />
               <Input
-                label="New Password"
+                label={t('patientProfile.newPassword')}
                 value={newPassword}
                 onChangeText={setNewPassword}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 secureTextEntry
               />
               <Input
-                label="Confirm New Password"
+                label={t('patientProfile.confirmNewPassword')}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 placeholder="Re-enter new password"
@@ -508,7 +643,7 @@ export default function PatientProfileScreen() {
               />
 
               <Button
-                title="Update Password"
+                title={t('patientProfile.updatePassword')}
                 variant="secondary"
                 onPress={handleChangePassword}
                 loading={changingPassword}
@@ -522,11 +657,45 @@ export default function PatientProfileScreen() {
               activeOpacity={0.8}
             >
               <LogOut size={18} color={Colors.error} />
-              <Text style={styles.signOutText}>Sign Out</Text>
+              <Text style={styles.signOutText}>{t('common.signOut')}</Text>
             </TouchableOpacity>
           </ScrollView>
         )}
       </KeyboardAvoidingView>
+
+      {/* Avatar Lightbox Modal */}
+      <Modal
+        visible={avatarZoomOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAvatarZoomOpen(false)}
+      >
+        <View style={styles.lightboxBackdrop}>
+          <TouchableOpacity
+            style={styles.lightboxCloseBtn}
+            onPress={() => setAvatarZoomOpen(false)}
+          >
+            <X size={22} color="#ffffff" />
+          </TouchableOpacity>
+          {profileImage ? (
+            <Image
+              source={{ uri: profileImage }}
+              style={styles.lightboxImg}
+              resizeMode="contain"
+            />
+          ) : null}
+          <TouchableOpacity
+            style={styles.lightboxEditBtn}
+            onPress={() => {
+              setAvatarZoomOpen(false);
+              handlePickPhoto();
+            }}
+          >
+            <Camera size={16} color="#ffffff" />
+            <Text style={styles.lightboxEditText}>Change Profile Photo</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -817,6 +986,51 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: Colors.error,
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  ccCol: {
+    width: 82,
+  },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    gap: 18,
+  },
+  lightboxCloseBtn: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxImg: {
+    width: '92%',
+    height: '62%',
+    borderRadius: 16,
+  },
+  lightboxEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.oliveAction,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 999,
+  },
+  lightboxEditText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });
 

@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   RefreshControl,
   ScrollView,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
   Bell,
@@ -32,9 +34,11 @@ import {
 } from 'lucide-react-native';
 import { patientApi } from '../../../api/patient';
 import { DailyCallModal } from '../../../components/consult/DailyCallModal';
+import { LanguageToggle } from '../../../components/ui/LanguageToggle';
 import { Colors } from '../../../constants/theme';
 import { useAuthStore } from '../../../store/authStore';
 import { Appointment, DoshaResult } from '../../../types/patient';
+import { reconcilePendingCashfreeOrder } from '../../../utils/paymentRecovery';
 import {
   getBookingDisplayDate,
   getBookingDisplayTime,
@@ -44,6 +48,7 @@ import {
 } from '../../../utils/wellnessHelpers';
 
 export default function PatientHomeScreen() {
+  const { t } = useTranslation();
   const router = useRouter();
   const { user, logout } = useAuthStore();
   const firstName = user?.firstName || 'Friend';
@@ -67,6 +72,12 @@ export default function PatientHomeScreen() {
   const loadDashboardData = useCallback(async () => {
     if (!user?.id) return;
     try {
+      const recovered = await reconcilePendingCashfreeOrder();
+      if (recovered.recovered && recovered.message) {
+        // Silently refresh data and show non-blocking notice on home/bookings
+        setUnreadNotifications((n) => n);
+      }
+
       // 1. Load latest appointment
       const bookings = await patientApi.getPatientBookings(user.id);
       const upcoming = bookings
@@ -133,11 +144,12 @@ export default function PatientHomeScreen() {
               </View>
             )}
             <View>
-              <Text style={styles.greeting}>Namaste,</Text>
+              <Text style={styles.greeting}>{t('patientHome.greeting')}</Text>
               <Text style={styles.userName}>{firstName}</Text>
             </View>
           </TouchableOpacity>
           <View style={styles.topActions}>
+            <LanguageToggle compact />
             <TouchableOpacity
               onPress={() => router.push('/(patient)/notifications')}
               style={styles.bellBtn}
@@ -170,7 +182,7 @@ export default function PatientHomeScreen() {
             <View style={styles.upcomingHeader}>
               <View style={styles.liveIndicator}>
                 <View style={styles.liveDot} />
-                <Text style={styles.liveText}>Upcoming Consultation</Text>
+                <Text style={styles.liveText}>{t('patientHome.upcomingConsult')}</Text>
               </View>
               <Text style={styles.consultTypeBadge}>
                 {upcomingAppointment.consultationType}
@@ -191,7 +203,7 @@ export default function PatientHomeScreen() {
                   activeOpacity={0.8}
                 >
                   <Video size={16} color={Colors.cream} />
-                  <Text style={styles.upcomingActionText}>Join Video Call</Text>
+                  <Text style={styles.upcomingActionText}>{t('patientHome.joinVideoCall')}</Text>
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
@@ -211,8 +223,8 @@ export default function PatientHomeScreen() {
                   }
                 >
                   {upcomingAppointment.consultationType !== 'In-Person'
-                    ? 'Details'
-                    : 'View Booking'}
+                    ? t('patientHome.details')
+                    : t('patientHome.viewBooking')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -227,7 +239,7 @@ export default function PatientHomeScreen() {
             router.push(
               (doshaResult
                 ? '/(patient)/prescription-wellness'
-                : '/(patient)/wellness') as any
+                : '/(patient)/(tabs)/wellness') as any
             )
           }
         >
@@ -238,13 +250,13 @@ export default function PatientHomeScreen() {
             <View style={styles.prakritiContent}>
               <Text style={styles.prakritiTitle}>
                 {doshaResult
-                  ? 'Thank you for completing your Prakriti assessment.'
-                  : 'Complete your Prakriti Determination'}
+                  ? t('patientHome.prakritiDoneTitle')
+                  : t('patientHome.prakritiPendingTitle')}
               </Text>
               <Text style={styles.prakritiDesc}>
                 {doshaResult
-                  ? 'See your result, or share it with your doctor for a more precise plan.'
-                  : 'A short questionnaire that helps us match you with the most suitable doctor.'}
+                  ? t('patientHome.prakritiDoneDesc')
+                  : t('patientHome.prakritiPendingDesc')}
               </Text>
             </View>
           </View>
@@ -257,7 +269,7 @@ export default function PatientHomeScreen() {
         </TouchableOpacity>
 
         {/* Section Title */}
-        <Text style={styles.sectionHeader}>Healthcare & Clinical Services</Text>
+        <Text style={styles.sectionHeader}>{t('patientHome.quickActionsTitle')}</Text>
 
         {/* 2x2 Service Grid */}
         <View style={styles.grid}>
@@ -270,10 +282,8 @@ export default function PatientHomeScreen() {
             <View style={[styles.serviceIcon, { backgroundColor: '#eef2e3' }]}>
               <Stethoscope size={24} color={Colors.olive} />
             </View>
-            <Text style={styles.serviceTitle}>Consult Doctors</Text>
-            <Text style={styles.serviceDesc}>
-              Book video consultations with verified Ayurvedic practitioners
-            </Text>
+            <Text style={styles.serviceTitle}>{t('patientHome.findDoctors')}</Text>
+            <Text style={styles.serviceDesc}>{t('patientHome.findDoctorsSub')}</Text>
           </TouchableOpacity>
 
           {/* 2. My Appointments */}
@@ -285,10 +295,8 @@ export default function PatientHomeScreen() {
             <View style={[styles.serviceIcon, { backgroundColor: '#fff8e6' }]}>
               <Calendar size={24} color={Colors.turmericGold} />
             </View>
-            <Text style={styles.serviceTitle}>My Appointments</Text>
-            <Text style={styles.serviceDesc}>
-              Scheduled consultations, status updates, and video links
-            </Text>
+            <Text style={styles.serviceTitle}>{t('patientHome.bookings')}</Text>
+            <Text style={styles.serviceDesc}>{t('patientHome.bookingsSub')}</Text>
           </TouchableOpacity>
 
           {/* 3. Prescription Vault */}
@@ -300,15 +308,13 @@ export default function PatientHomeScreen() {
             <View style={[styles.serviceIcon, { backgroundColor: '#f3e5f5' }]}>
               <HeartPulse size={24} color="#7b1fa2" />
             </View>
-            <Text style={styles.serviceTitle}>Medical Vault</Text>
-            <Text style={styles.serviceDesc}>
-              Upload prescriptions, view OCR medicine drafts and doctor reviews
-            </Text>
+            <Text style={styles.serviceTitle}>{t('patientHome.medicalVault')}</Text>
+            <Text style={styles.serviceDesc}>{t('patientHome.medicalVaultSub')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* Holistic Care & Knowledge Section */}
-        <Text style={styles.sectionHeader}>Holistic Care & Knowledge</Text>
+        <Text style={styles.sectionHeader}>{t('patientHome.prescriptionsWellness')}</Text>
 
         {/* Full Prescription & Wellness Featured Card */}
         <TouchableOpacity
@@ -320,10 +326,8 @@ export default function PatientHomeScreen() {
             <Salad size={24} color={Colors.success} />
           </View>
           <View style={styles.prakritiContent}>
-            <Text style={styles.prakritiTitle}>Prescription & Wellness</Text>
-            <Text style={styles.prakritiDesc}>
-              Doctor medicines, 7-day meal planner, yoga videos & diet plan requests
-            </Text>
+            <Text style={styles.prakritiTitle}>{t('patientHome.prescriptionsWellness')}</Text>
+            <Text style={styles.prakritiDesc}>{t('patientHome.prescriptionsWellnessSub')}</Text>
           </View>
           <ArrowRight size={18} color={Colors.olive} />
         </TouchableOpacity>
@@ -338,10 +342,8 @@ export default function PatientHomeScreen() {
             <View style={[styles.serviceIcon, { backgroundColor: '#eef3e4' }]}>
               <Leaf size={24} color={Colors.oliveAction} />
             </View>
-            <Text style={styles.serviceTitle}>Treatments</Text>
-            <Text style={styles.serviceDesc}>
-              16 health areas with herbal remedies, diet & bilingual care guides
-            </Text>
+            <Text style={styles.serviceTitle}>{t('patientHome.treatments')}</Text>
+            <Text style={styles.serviceDesc}>{t('patientHome.treatmentsSub')}</Text>
           </TouchableOpacity>
 
           {/* 2. Health Blogs & Videos */}
@@ -353,15 +355,13 @@ export default function PatientHomeScreen() {
             <View style={[styles.serviceIcon, { backgroundColor: '#fdf4eb' }]}>
               <BookOpen size={24} color={Colors.barkBrown} />
             </View>
-            <Text style={styles.serviceTitle}>Blogs & Videos</Text>
-            <Text style={styles.serviceDesc}>
-              Expert Ayurvedic articles, wellness videos & Hindi translation
-            </Text>
+            <Text style={styles.serviceTitle}>{t('patientHome.blogsVideos')}</Text>
+            <Text style={styles.serviceDesc}>{t('patientHome.blogsVideosSub')}</Text>
           </TouchableOpacity>
         </View>
 
         {/* Ayurvedic Pharmacy & Orders Section */}
-        <Text style={styles.sectionHeader}>Ayurvedic Pharmacy & Orders</Text>
+        <Text style={styles.sectionHeader}>{t('patientHome.buyMedicines')}</Text>
 
         <TouchableOpacity
           style={styles.pwFeaturedCard}
@@ -372,10 +372,8 @@ export default function PatientHomeScreen() {
             <Pill size={24} color={Colors.oliveAction} />
           </View>
           <View style={styles.prakritiContent}>
-            <Text style={styles.prakritiTitle}>Ayurvedic Medicines Store</Text>
-            <Text style={styles.prakritiDesc}>
-              Browse verified herbal formulations, search by ailment & order online
-            </Text>
+            <Text style={styles.prakritiTitle}>{t('patientHome.buyMedicines')}</Text>
+            <Text style={styles.prakritiDesc}>{t('patientHome.buyMedicinesSub')}</Text>
           </View>
           <ArrowRight size={18} color={Colors.olive} />
         </TouchableOpacity>
@@ -389,10 +387,8 @@ export default function PatientHomeScreen() {
             <View style={[styles.serviceIcon, { backgroundColor: '#fff8e6' }]}>
               <ShoppingCart size={24} color={Colors.turmericGold} />
             </View>
-            <Text style={styles.serviceTitle}>My Cart</Text>
-            <Text style={styles.serviceDesc}>
-              Review cart & doctor-prescribed items before checkout
-            </Text>
+            <Text style={styles.serviceTitle}>{t('patientHome.myCart')}</Text>
+            <Text style={styles.serviceDesc}>{t('patientHome.myCartSub')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -403,10 +399,8 @@ export default function PatientHomeScreen() {
             <View style={[styles.serviceIcon, { backgroundColor: '#fdf4eb' }]}>
               <Package size={24} color={Colors.barkBrown} />
             </View>
-            <Text style={styles.serviceTitle}>My Orders</Text>
-            <Text style={styles.serviceDesc}>
-              Track Delhivery shipments, delivery updates & order history
-            </Text>
+            <Text style={styles.serviceTitle}>{t('patientHome.myOrders')}</Text>
+            <Text style={styles.serviceDesc}>{t('patientHome.myOrdersSub')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -420,11 +414,9 @@ export default function PatientHomeScreen() {
             <View style={styles.aiBadge}>
               <MessageSquare size={18} color={Colors.cream} />
             </View>
-            <Text style={styles.chatbotTitle}>Sanjeevani AI Assistant</Text>
+            <Text style={styles.chatbotTitle}>{t('patientHome.sanjeevaniAi')}</Text>
           </View>
-          <Text style={styles.chatbotDesc}>
-            Have an Ayurvedic health query? Ask Sanjeevani for instant herbal remedies, dosage guidance, and clinical triage.
-          </Text>
+          <Text style={styles.chatbotDesc}>{t('patientHome.sanjeevaniAiSub')}</Text>
           <View style={styles.chatbotFooter}>
             <Text style={styles.chatbotCta}>Ask a Question Now</Text>
             <ArrowRight size={14} color={Colors.cream} />

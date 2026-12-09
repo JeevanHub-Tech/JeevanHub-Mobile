@@ -15,10 +15,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   Calendar,
   CheckCircle2,
   Clock,
+  CreditCard,
   ExternalLink,
   Flag,
   MapPin,
@@ -39,6 +41,12 @@ import { Colors } from '../../../constants/theme';
 import { useAuthStore } from '../../../store/authStore';
 import { Appointment } from '../../../types/patient';
 import {
+  clearPendingCashfreeOrder,
+  launchCashfreeMobileCheckout,
+  reconcilePendingCashfreeOrder,
+  savePendingCashfreeOrder,
+} from '../../../utils/paymentRecovery';
+import {
   getBookingDietFee,
   getBookingDisplayDate,
   getBookingDisplayTime,
@@ -49,6 +57,7 @@ import {
 
 export default function AppointmentsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { user } = useAuthStore();
 
   const [bookings, setBookings] = useState<Appointment[]>([]);
@@ -61,6 +70,8 @@ export default function AppointmentsScreen() {
   const [disputeBooking, setDisputeBooking] = useState<Appointment | null>(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
+  const [retryingPaymentId, setRetryingPaymentId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [expandedRxIds, setExpandedRxIds] = useState<Record<string, boolean>>({});
   const [expandedReviewIds, setExpandedReviewIds] = useState<Record<string, boolean>>({});
 
@@ -73,6 +84,10 @@ export default function AppointmentsScreen() {
   const fetchBookings = async () => {
     if (!user?.id) return;
     try {
+      const recovered = await reconcilePendingCashfreeOrder();
+      if (recovered.recovered && recovered.message) {
+        Alert.alert('Payment Confirmed', recovered.message);
+      }
       const data = await patientApi.getPatientBookings(user.id);
       setBookings(data);
     } catch (err) {
@@ -81,6 +96,88 @@ export default function AppointmentsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
+  };
+
+  const handleRetryConsultationPayment = async (appointment: Appointment) => {
+    const payable = Number(appointment.amountPaid ?? appointment.fee ?? 0);
+    if (!user || payable <= 0) return;
+    setRetryingPaymentId(appointment._id);
+    try {
+      const fullName = `${user.firstName || ''} ${user.lastName || ''}`.trim();
+      const doctorName = getBookingDoctorName(appointment);
+      const cfOrder = await patientApi.createCashfreeOrder({
+        amount: payable,
+        customerName: fullName || undefined,
+        customerEmail: user.email || undefined,
+        customerPhone: user.phone || undefined,
+        bookingId: appointment._id,
+        purpose: 'consultation',
+      });
+
+      if (!cfOrder?.payment_session_id || !cfOrder?.order_id) {
+        throw new Error('Could not initialize Cashfree checkout.');
+      }
+
+      await savePendingCashfreeOrder({
+        type: 'consultation',
+        bookingId: appointment._id,
+        cashfreeOrderId: cfOrder.order_id,
+        doctorName,
+        createdAt: Date.now(),
+      });
+
+      const checkout = await launchCashfreeMobileCheckout({
+        orderId: cfOrder.order_id,
+        paymentSessionId: cfOrder.payment_session_id,
+        cfOrderId: cfOrder.cf_order_id,
+      });
+
+      if (!checkout.ok) {
+        if (checkout.cancelled) {
+          await clearPendingCashfreeOrder();
+          Alert.alert('Payment Cancelled', checkout.message);
+          return;
+        }
+        throw new Error(checkout.message);
+      }
+
+      await patientApi.verifyBookingPayment(appointment._id, {
+        cashfreeOrderId: checkout.cashfreeOrderId,
+        cashfreePaymentId: checkout.cashfreePaymentId,
+      });
+      await clearPendingCashfreeOrder();
+      Alert.alert('Payment Confirmed', `Your consultation with ${doctorName} is confirmed.`);
+      await fetchBookings();
+    } catch (err: any) {
+      Alert.alert('Payment Error', err?.message || 'Could not complete payment right now.');
+    } finally {
+      setRetryingPaymentId(null);
+    }
+  };
+
+  const handleCancelUnpaidBooking = (appointment: Appointment) => {
+    Alert.alert(
+      'Cancel Pending Request',
+      `Cancel this booking request with ${getBookingDoctorName(appointment)}?`,
+      [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Cancel Request',
+          style: 'destructive',
+          onPress: async () => {
+            setCancellingId(appointment._id);
+            try {
+              await patientApi.deleteBooking(appointment._id);
+              await fetchBookings();
+            } catch (err: any) {
+              Alert.alert('Error', err?.message || 'Could not cancel booking request.');
+            } finally {
+              setCancellingId(null);
+            }
+          },
+        },
+      ]
+    );
   };
 
   useEffect(() => {
@@ -182,7 +279,9 @@ export default function AppointmentsScreen() {
               <MapPin size={14} color={Colors.turmericGold} />
             )}
             <Text style={styles.modeText}>
-              {item.consultationType !== 'In-Person' ? 'Video Consult' : 'In-Person Visit'}
+              {item.consultationType !== 'In-Person'
+                ? t('appointments.videoConsult')
+                : t('appointments.inPersonVisit')}
             </Text>
           </View>
 
@@ -366,6 +465,39 @@ export default function AppointmentsScreen() {
           <Text style={styles.feeText}>Fee: ₹{displayFee}</Text>
 
           <View style={styles.footerBtnsRow}>
+            {isPending &&
+            Number(item.amountPaid ?? item.fee ?? 0) > 0 &&
+            (item.paymentStatus || '').toLowerCase() !== 'completed' &&
+            !(item.paymentScreenshots && item.paymentScreenshots.length > 0) ? (
+              <>
+                <TouchableOpacity
+                  style={styles.payNowBtn}
+                  onPress={() => handleRetryConsultationPayment(item)}
+                  disabled={retryingPaymentId === item._id}
+                  activeOpacity={0.85}
+                >
+                  {retryingPaymentId === item._id ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <>
+                      <CreditCard size={13} color="#ffffff" />
+                      <Text style={styles.payNowBtnText}>{t('appointments.completePayment')}</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.cancelPendingBtn}
+                  onPress={() => handleCancelUnpaidBooking(item)}
+                  disabled={cancellingId === item._id}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.cancelPendingBtnText}>
+                    {cancellingId === item._id ? '...' : t('common.cancel')}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+
             {accepted && !item.rating ? (
               <TouchableOpacity
                 style={styles.rateBtn}
@@ -373,7 +505,7 @@ export default function AppointmentsScreen() {
                 activeOpacity={0.8}
               >
                 <Star size={14} color={Colors.turmericGold} fill={Colors.turmericGold} />
-                <Text style={styles.rateBtnText}>Rate Doctor</Text>
+                <Text style={styles.rateBtnText}>{t('appointments.rateDoctor')}</Text>
               </TouchableOpacity>
             ) : null}
 
@@ -387,7 +519,7 @@ export default function AppointmentsScreen() {
                 activeOpacity={0.8}
               >
                 <Flag size={13} color={Colors.error} />
-                <Text style={styles.disputeBtnText}>Report Issue</Text>
+                <Text style={styles.disputeBtnText}>{t('appointments.reportIssue')}</Text>
               </TouchableOpacity>
             ) : null}
 
@@ -399,7 +531,7 @@ export default function AppointmentsScreen() {
               >
                 <Salad size={14} color={Colors.oliveDeep} />
                 <Text style={styles.requestDietText}>
-                  Diet Plan (+₹{dietFee})
+                  {t('appointments.dietPlan', { fee: dietFee })}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -411,7 +543,7 @@ export default function AppointmentsScreen() {
                 activeOpacity={0.8}
               >
                 <Video size={15} color={Colors.cream} />
-                <Text style={styles.joinButtonText}>Join Call</Text>
+                <Text style={styles.joinButtonText}>{t('appointments.joinCall')}</Text>
                 <ExternalLink size={13} color={Colors.cream} />
               </TouchableOpacity>
             )}
@@ -426,18 +558,18 @@ export default function AppointmentsScreen() {
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
-          <Text style={styles.headerTitle}>My Appointments</Text>
+          <Text style={styles.headerTitle}>{t('appointments.title')}</Text>
           <TouchableOpacity
             style={styles.feedbackHubBtn}
             onPress={() => router.push('/(patient)/feedback' as any)}
             activeOpacity={0.8}
           >
             <MessageSquare size={14} color={Colors.oliveDeep} />
-            <Text style={styles.feedbackHubText}>My Reviews</Text>
+            <Text style={styles.feedbackHubText}>{t('appointments.myReviews')}</Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.headerSubtitle}>
-          Track your Ayurvedic consultations, medical sessions, and history
+          {t('appointments.subtitle')}
         </Text>
 
         {/* Segmented Tab Switcher */}
@@ -453,7 +585,7 @@ export default function AppointmentsScreen() {
                 activeTab === 'upcoming' && styles.tabButtonTextActive,
               ]}
             >
-              Upcoming ({upcomingBookings.length})
+              {t('appointments.upcoming', { count: upcomingBookings.length })}
             </Text>
           </TouchableOpacity>
 
@@ -468,7 +600,7 @@ export default function AppointmentsScreen() {
                 activeTab === 'past' && styles.tabButtonTextActive,
               ]}
             >
-              Past ({pastBookings.length})
+              {t('appointments.past', { count: pastBookings.length })}
             </Text>
           </TouchableOpacity>
         </View>
@@ -478,7 +610,7 @@ export default function AppointmentsScreen() {
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={Colors.olive} />
-          <Text style={styles.loadingText}>Loading appointments...</Text>
+          <Text style={styles.loadingText}>{t('common.loading')}</Text>
         </View>
       ) : (
         <FlatList
@@ -496,7 +628,9 @@ export default function AppointmentsScreen() {
                 <Calendar size={36} color={Colors.inkMuted} />
               </View>
               <Text style={styles.emptyTitle}>
-                {activeTab === 'upcoming' ? 'No Upcoming Appointments' : 'No Past Appointments'}
+                {activeTab === 'upcoming'
+                  ? t('appointments.emptyUpcomingTitle')
+                  : t('appointments.emptyPastTitle')}
               </Text>
               <Text style={styles.emptySubtitle}>
                 {activeTab === 'upcoming'
@@ -511,7 +645,7 @@ export default function AppointmentsScreen() {
                   activeOpacity={0.8}
                 >
                   <PlusCircle size={16} color={Colors.cream} />
-                  <Text style={styles.newConsultText}>Find a Doctor</Text>
+                  <Text style={styles.newConsultText}>{t('appointments.findDoctor')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -900,6 +1034,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.cream,
+  },
+  payNowBtn: {
+    backgroundColor: Colors.oliveAction,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  payNowBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  cancelPendingBtn: {
+    backgroundColor: Colors.errorBg,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(163, 61, 50, 0.25)',
+  },
+  cancelPendingBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.error,
   },
   headerTopRow: {
     flexDirection: 'row',

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   ArrowLeft,
@@ -134,6 +135,7 @@ const formatNotificationTime = (dateStr?: string): string => {
 
 export default function PatientNotificationsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
@@ -391,7 +393,7 @@ export default function PatientNotificationsScreen() {
         </TouchableOpacity>
         <View style={styles.headerTextCol}>
           <View style={styles.titleRow}>
-            <Text style={styles.headerTitle}>Notifications</Text>
+            <Text style={styles.headerTitle}>{t('wellness.notificationsTitle')}</Text>
             {unreadCount > 0 ? (
               <View style={styles.unreadBadge}>
                 <Text style={styles.unreadBadgeText}>{unreadCount}</Text>

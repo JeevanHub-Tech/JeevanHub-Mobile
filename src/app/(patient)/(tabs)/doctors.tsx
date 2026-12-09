@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   Award,
   ChevronRight,
@@ -42,6 +43,7 @@ const SPECIALIZATIONS = [
 
 export default function DoctorsScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const [doctors, setDoctors] = useState<DoctorProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -248,9 +250,9 @@ export default function DoctorsScreen() {
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Find Ayurvedic Doctors</Text>
+            <Text style={styles.headerTitle}>{t('wellness.doctorsTitle')}</Text>
             <Text style={styles.headerSubtitle}>
-              Consult certified Ayurvedic Vaidyas & clinical specialists
+              {t('wellness.doctorsSubtitle')}
             </Text>
           </View>
           <TouchableOpacity

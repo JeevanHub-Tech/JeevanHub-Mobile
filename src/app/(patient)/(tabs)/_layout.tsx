@@ -2,6 +2,7 @@
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import {
   Calendar,
   FolderHeart,
@@ -12,6 +13,7 @@ import {
 import { Colors } from '../../../constants/theme';
 
 export default function PatientTabsLayout() {
+  const { t } = useTranslation();
   const router = useRouter();
   return (
     <Tabs
@@ -28,7 +30,7 @@ export default function PatientTabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t('tabs.home'),
           tabBarIcon: ({ color, size }) => <Home size={size || 22} color={color} />,
         }}
       />
@@ -37,7 +39,7 @@ export default function PatientTabsLayout() {
       <Tabs.Screen
         name="doctors"
         options={{
-          title: 'Consult',
+          title: t('tabs.consult'),
           tabBarIcon: ({ color, size }) => <Stethoscope size={size || 22} color={color} />,
         }}
       />
@@ -46,7 +48,7 @@ export default function PatientTabsLayout() {
       <Tabs.Screen
         name="appointments"
         options={{
-          title: 'Bookings',
+          title: t('tabs.bookings'),
           tabBarIcon: ({ color, size }) => <Calendar size={size || 22} color={color} />,
         }}
       />
@@ -55,7 +57,7 @@ export default function PatientTabsLayout() {
       <Tabs.Screen
         name="wellness"
         options={{
-          title: 'Wellness',
+          title: t('tabs.wellness'),
           tabBarIcon: ({ color, size }) => <Sparkles size={size || 22} color={color} />,
         }}
         listeners={{
@@ -70,7 +72,7 @@ export default function PatientTabsLayout() {
       <Tabs.Screen
         name="records"
         options={{
-          title: 'Records',
+          title: t('tabs.records'),
           tabBarIcon: ({ color, size }) => <FolderHeart size={size || 22} color={color} />,
         }}
       />
