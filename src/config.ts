@@ -13,38 +13,50 @@ const normalizeBaseUrl = (raw?: string | null): string => {
   return trimmed;
 };
 
+export const PRODUCTION_BACKEND_URL = 'https://jeevanhub-ht9f.onrender.com';
+
+export const getLocalDevBackendUrl = (): string | null => {
+  if (Platform.OS === 'web') {
+    return `http://localhost:${PORT}`;
+  }
+
+  const debuggerHost = (Constants as any).expoGoConfig?.debuggerHost;
+  if (debuggerHost) return `http://${debuggerHost.split(':')[0]}:${PORT}`;
+
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (hostUri) return `http://${hostUri.split(':')[0]}:${PORT}`;
+
+  const linkingUri = Constants.linkingUri;
+  if (linkingUri && linkingUri.includes('://')) {
+    const raw = linkingUri.split('://')[1];
+    const host = raw?.split(':')[0];
+    if (host && host !== 'exp' && !host.includes('/')) {
+      return `http://${host}:${PORT}`;
+    }
+  }
+
+  return null;
+};
+
 /**
  * Resolves the default backend URL:
- * 1. Explicit EXPO_PUBLIC_BACKEND_URL (recommended for APK builds)
- * 2. Auto-detected Expo dev server host IP (for Expo Go / local dev)
- * 3. Safe production fallback URL
+ * 1. Explicit EXPO_PUBLIC_BACKEND_URL (recommended override)
+ * 2. Local Expo LAN IP (:5000) only when EXPO_PUBLIC_USE_LOCAL_BACKEND=true in dev
+ * 3. Live Render HTTPS backend by default (works in both APK and Expo Go)
  */
 const resolveDefaultBackendUrl = (): string => {
   const envUrl = normalizeBaseUrl(process.env.EXPO_PUBLIC_BACKEND_URL);
   if (envUrl) return envUrl;
 
-  if (Platform.OS === 'web') {
-    return `http://localhost:${PORT}`;
+  if (
+    process.env.EXPO_PUBLIC_USE_LOCAL_BACKEND === 'true' &&
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__
+  ) {
+    return getLocalDevBackendUrl() || PRODUCTION_BACKEND_URL;
   }
 
-  if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    const debuggerHost = (Constants as any).expoGoConfig?.debuggerHost;
-    if (debuggerHost) return `http://${debuggerHost.split(':')[0]}:${PORT}`;
-
-    const hostUri = Constants.expoConfig?.hostUri;
-    if (hostUri) return `http://${hostUri.split(':')[0]}:${PORT}`;
-
-    const linkingUri = Constants.linkingUri;
-    if (linkingUri && linkingUri.includes('://')) {
-      const raw = linkingUri.split('://')[1];
-      const host = raw?.split(':')[0];
-      if (host && host !== 'exp' && !host.includes('/')) {
-        return `http://${host}:${PORT}`;
-      }
-    }
-  }
-
-  return 'https://jeevanhub-ht9f.onrender.com';
+  return PRODUCTION_BACKEND_URL;
 };
 
 export const DEFAULT_BACKEND_URL = resolveDefaultBackendUrl();
@@ -53,7 +65,7 @@ let runtimeBackendUrl = DEFAULT_BACKEND_URL;
 export const getBackendUrl = (): string => runtimeBackendUrl;
 
 export const BACKEND_URL = DEFAULT_BACKEND_URL;
-export const API_TIMEOUT = 20000; // 20 seconds (tolerates cold starts)
+export const API_TIMEOUT = 45000; // 45 seconds (tolerates Render free-tier cold starts)
 
 export async function loadRuntimeBackendUrl(): Promise<string> {
   const saved = await storage.getItem(CUSTOM_BACKEND_STORAGE_KEY);

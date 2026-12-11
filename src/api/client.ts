@@ -41,13 +41,19 @@ apiClient.interceptors.response.use(
       }
     }
 
+    const isDevRuntime = typeof __DEV__ !== 'undefined' && __DEV__;
+    const targetUrl = error.config?.baseURL || getBackendUrl();
     const message =
       error.response?.data?.message ||
       error.response?.data?.error ||
-      (error.code === 'ECONNABORTED'
-        ? 'Request timed out. Please verify your internet connection or server address.'
-        : error.message === 'Network Error'
-          ? 'Unable to reach JeevanHub server. Check internet or server URL.'
+      (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+        ? isDevRuntime
+          ? `Request timed out connecting to ${targetUrl}. Please wait a moment and retry.`
+          : 'Request timed out. Please wait a moment and try again.'
+        : error.message === 'Network Error' || error.code === 'ERR_NETWORK'
+          ? isDevRuntime
+            ? `Unable to reach JeevanHub server (${targetUrl}). Check internet/DNS or tap the Server link below.`
+            : 'Unable to reach JeevanHub server. Please check your internet connection and try again.'
           : error.message) ||
       'An unexpected network error occurred';
     const wrapped: any = new Error(message);

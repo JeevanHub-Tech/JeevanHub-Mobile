@@ -22,7 +22,9 @@ import { LanguageToggle } from '../../components/ui/LanguageToggle';
 import { RoleToggle } from '../../components/ui/RoleToggle';
 import {
   DEFAULT_BACKEND_URL,
+  PRODUCTION_BACKEND_URL,
   getBackendUrl,
+  getLocalDevBackendUrl,
   loadRuntimeBackendUrl,
   setRuntimeBackendUrl,
 } from '../../config';
@@ -42,6 +44,8 @@ export default function LoginScreen() {
   const [serverUrl, setServerUrl] = useState(getBackendUrl());
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const [serverInput, setServerInput] = useState(getBackendUrl());
+  const isDevRuntime = typeof __DEV__ !== 'undefined' && __DEV__;
+  const localDevUrl = isDevRuntime ? getLocalDevBackendUrl() : null;
 
   useEffect(() => {
     loadRuntimeBackendUrl().then((resolved) => {
@@ -100,7 +104,7 @@ export default function LoginScreen() {
         router.replace('/(patient)/(tabs)');
       }
     } catch (err: any) {
-      console.error('[AUTH] Login error:', err?.message || err);
+      console.warn('[AUTH] Login failed:', getBackendUrl(), err?.message || err);
     }
   };
 
@@ -258,6 +262,24 @@ export default function LoginScreen() {
               placeholder={DEFAULT_BACKEND_URL}
               placeholderTextColor={Colors.inkLight}
             />
+            {isDevRuntime ? (
+              <View style={styles.modalPresetsRow}>
+                <TouchableOpacity
+                  style={styles.modalPresetChip}
+                  onPress={() => setServerInput(PRODUCTION_BACKEND_URL)}
+                >
+                  <Text style={styles.modalPresetText}>Live Render</Text>
+                </TouchableOpacity>
+                {localDevUrl ? (
+                  <TouchableOpacity
+                    style={styles.modalPresetChip}
+                    onPress={() => setServerInput(localDevUrl)}
+                  >
+                    <Text style={styles.modalPresetText}>Local (:5000)</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : null}
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={styles.modalResetBtn}
@@ -446,7 +468,26 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 13,
     color: Colors.inkStrong,
+    marginBottom: 10,
+  },
+  modalPresetsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: 14,
+  },
+  modalPresetChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.sagePale,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  modalPresetText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.oliveDeep,
   },
   modalActions: {
     flexDirection: 'row',
